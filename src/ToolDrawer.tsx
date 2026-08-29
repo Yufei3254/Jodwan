@@ -75,6 +75,7 @@ interface ToolDrawerProps {
   onDrawModeChange: (v: boolean) => void;
   // background tab
   pageColor: string;
+  backgroundColor: string;
   recentColors: string[];
   onColorChange: (c: string) => void;
   bgImage?: string;
@@ -90,7 +91,7 @@ export default function ToolDrawer({
   open, onToggle, activeTab, onTabChange,
   postitColor, postitFont, onPostitColorChange, onPostitFontChange,
   nowPlaying, hasNowPlayingElement, onAddMusic, onRemoveMusic, onAddElement, drawMode, onDrawModeChange,
-  pageColor, recentColors, onColorChange, bgImage, onBgImageChange,
+  pageColor, backgroundColor, recentColors, onColorChange, bgImage, onBgImageChange,
 }: ToolDrawerProps) {
   const [ytInput, setYtInput] = useState('');
   const [ytError, setYtError] = useState('');
@@ -488,10 +489,8 @@ export default function ToolDrawer({
               </div>
 
               <div>
-                <div className="text-xs mb-2" style={{ color: '#9C8070' }}>
-                  {bgImage ? 'โทนสีทับพื้นหลัง' : 'สีพื้นหน้า'}
-                </div>
-                <ColorWheel value={pageColor} onChange={onColorChange} recentColors={recentColors} />
+                <div className="text-xs mb-2" style={{ color: '#9C8070' }}>สีพื้นหลัง (ด้านหลังสมุด)</div>
+                <ColorWheel value={backgroundColor} onChange={onColorChange} recentColors={recentColors} />
               </div>
             </div>
           )}

@@ -14,7 +14,7 @@ function toISO(d: Date) {
 }
 
 const makeSpread = (id: string, pageColor = '#FFFDF8', pageStyle: PageStyle = 'lined', dateKey?: string): Spread => ({
-  id, pageColor, pageStyle, elements: [], drawLeft: '', drawRight: '', dateKey,
+  id, pageColor, backgroundColor: '#D8C5AF', pageStyle, elements: [], drawLeft: '', drawRight: '', dateKey,
 });
 
 const INITIAL_SPREADS: Spread[] = [
@@ -81,6 +81,11 @@ export default function App() {
 
   const handleColorChange = useCallback((color: string) => {
     updateSpread('pageColor', color);
+    setRecentColors(prev => [color, ...prev.filter(c => c !== color)].slice(0, 6));
+  }, [updateSpread]);
+
+  const handleBackgroundColorChange = useCallback((color: string) => {
+    updateSpread('backgroundColor', color);
     setRecentColors(prev => [color, ...prev.filter(c => c !== color)].slice(0, 6));
   }, [updateSpread]);
 
@@ -191,6 +196,7 @@ export default function App() {
     >
       <BookSpread
         pageColor={spread.pageColor}
+        backgroundColor={spread.backgroundColor}
         bgImage={spread.bgImage}
         pageStyle={spread.pageStyle}
         elements={spread.elements}
@@ -222,8 +228,12 @@ export default function App() {
     drawMode,
     onDrawModeChange: setDrawMode,
     pageColor: spread.pageColor,
+    backgroundColor: spread.backgroundColor,
     recentColors,
-    onColorChange: handleColorChange,
+    onColorChange: (color: string) => {
+      updateSpread('backgroundColor', color);
+      setRecentColors(prev => [color, ...prev.filter(c => c !== color)].slice(0, 6));
+    },
     bgImage: spread.bgImage,
     onBgImageChange: (v: string | undefined) => updateSpread('bgImage', v),
   };
@@ -235,8 +245,9 @@ export default function App() {
       <div className="hidden md:flex flex-1 min-h-0">
         <Sidebar
           pageColor={spread.pageColor}
+          backgroundColor={spread.backgroundColor}
           recentColors={recentColors}
-          onColorChange={handleColorChange}
+          onColorChange={handleBackgroundColorChange}
           selectedDate={selectedDate}
           onDateChange={handleDateChange}
           journalDates={journalDates}

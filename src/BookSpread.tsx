@@ -6,6 +6,7 @@ import PagePattern from './PagePattern';
 
 interface BookSpreadProps {
   pageColor: string;
+  backgroundColor: string;
   bgImage?: string;
   pageStyle: PageStyle;
   elements: JournalElement[];
@@ -29,6 +30,8 @@ interface DragState {
   startX: number; startY: number;
   origX: number; origY: number;
   origW: number; origH: number;
+  grabOffsetX: number; grabOffsetY: number;
+  page: CanvasPage;
   elCx: number; elCy: number;
 }
 
@@ -143,7 +146,7 @@ function adaptiveStabilizer(dist: number): number {
 type CanvasPage = 'left' | 'right';
 
 export default function BookSpread({
-  pageColor, bgImage, pageStyle, elements, selectedId, onSelect, onUpdate, onDelete,
+  pageColor, backgroundColor, bgImage, pageStyle, elements, selectedId, onSelect, onUpdate, onDelete,
   nowPlaying, onPlayingChange, drawMode, onDrawModeChange,
   spreadId, onSaveDrawing, initialDrawLeft, initialDrawRight,
 }: BookSpreadProps) {
@@ -218,7 +221,28 @@ export default function BookSpread({
       const dy = e.clientY - d.startY;
 
       if (d.type === 'move') {
-        onUpdate(d.id, { x: d.origX + dx, y: d.origY + dy });
+        // The element follows the pointer and can cross the centre spine.
+        // Once the pointer enters the other paper, persist the new page +
+        // local coordinates instead of keeping it trapped on its original page.
+        const leftRect = leftRef.current?.getBoundingClientRect();
+        const rightRect = rightRef.current?.getBoundingClientRect();
+        let targetPage: CanvasPage = d.page;
+        let targetRect = d.page === 'left' ? leftRect : rightRect;
+        if (leftRect && e.clientX >= leftRect.left && e.clientX <= leftRect.right && e.clientY >= leftRect.top && e.clientY <= leftRect.bottom) {
+          targetPage = 'left';
+          targetRect = leftRect;
+        } else if (rightRect && e.clientX >= rightRect.left && e.clientX <= rightRect.right && e.clientY >= rightRect.top && e.clientY <= rightRect.bottom) {
+          targetPage = 'right';
+          targetRect = rightRect;
+        }
+        if (targetRect) {
+          const maxX = Math.max(0, targetRect.width - d.origW);
+          const maxY = Math.max(0, targetRect.height - d.origH);
+          const x = Math.max(0, Math.min(maxX, e.clientX - targetRect.left - d.grabOffsetX));
+          const y = Math.max(0, Math.min(maxY, e.clientY - targetRect.top - d.grabOffsetY));
+          d.page = targetPage;
+          onUpdate(d.id, { page: targetPage, x, y });
+        }
         // Check trash hover
         const tr = trashRef.current?.getBoundingClientRect();
         if (tr) {
@@ -506,19 +530,22 @@ export default function BookSpread({
     touchAction: drawMode ? 'none' : 'auto',
   };
 
-  const pageBg = bgImage
-    ? { backgroundImage: `url(${bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-    : { background: pageColor };
+  const bookBackdrop = {
+    backgroundColor,
+    ...(bgImage ? { backgroundImage: `linear-gradient(rgba(255,255,255,0.04), rgba(255,255,255,0.04)), url(${bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}),
+  };
 
   return (
-    <div className="flex flex-col w-full h-full min-h-0">
+    <div className="relative flex flex-col w-full h-full min-h-0 rounded-2xl overflow-hidden" style={bookBackdrop}>
+      {/* decorative desk/backdrop layer — never part of either paper page */}
+      <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 35%, rgba(255,255,255,0.10), transparent 58%), linear-gradient(135deg, rgba(80,45,20,0.10), transparent 45%)' }} />
       {/* Book */}
-      <div className="flex flex-1 min-h-0" style={{
-        boxShadow: '0 28px 80px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,0,0,0.25)',
-        borderRadius: 5, overflow: 'hidden',
+      <div className="relative flex flex-1 min-h-0 m-2 md:m-3" style={{
+        boxShadow: '0 28px 80px rgba(0,0,0,0.42), 0 0 0 1px rgba(0,0,0,0.18)',
+        borderRadius: 7, overflow: 'hidden',
       }}>
         {/* Left page */}
-        <div className="paper-noise" style={{ ...pageBase, ...pageBg, borderRight: `1.5px solid ${spineColor}` }}
+        <div className="paper-noise" style={{ ...pageBase, background: pageColor, borderRight: `1.5px solid ${spineColor}` }}
           {...pageEvents('left')}>
           <PagePattern style={pageStyle} ink={textColor} idSuffix="l" />
           <canvas ref={leftCanvasRef} className="absolute inset-0"
@@ -540,7 +567,7 @@ export default function BookSpread({
         </div>
 
         {/* Right page */}
-        <div className="paper-noise" style={{ ...pageBase, ...pageBg, borderLeft: `1.5px solid ${spineColor}` }}
+        <div className="paper-noise" style={{ ...pageBase, background: pageColor, borderLeft: `1.5px solid ${spineColor}` }}
           {...pageEvents('right')}>
           <PagePattern style={pageStyle} ink={textColor} idSuffix="r" />
           <canvas ref={rightCanvasRef} className="absolute inset-0"

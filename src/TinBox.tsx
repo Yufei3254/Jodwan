@@ -49,7 +49,7 @@ export default function TinBox({
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragTin | null>(null);
   const [selectedTin, setSelectedTin] = useState<string | null>(null);
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
   const [lidAngle, setLidAngle] = useState(0); // 0=closed, 1=open (for CSS)
   const [tab, setTab] = useState<'decorate' | 'pages'>('decorate');
 
@@ -112,10 +112,15 @@ export default function TinBox({
         : { width: 160, background: '#1A1208', borderLeft: '1px solid rgba(255,255,255,0.06)' }}
     >
       {/* Tin box */}
-      <div className="flex flex-col items-center gap-0" style={{ cursor: 'pointer' }}>
+      <div
+        className="flex flex-col items-center gap-0"
+        style={{ cursor: 'pointer' }}
+        onClick={() => setIsOpen(v => !v)}
+        title={isOpen ? 'ปิดกล่องดีบุก' : 'เปิดกล่องดีบุก'}
+      >
         {/* Lid — lifts when open */}
         <div
-          onClick={() => setIsOpen(v => !v)}
+          onClick={e => { e.stopPropagation(); setIsOpen(v => !v); }}
           className="relative w-full rounded-t-xl overflow-hidden select-none"
           style={{
             height: 28,
@@ -174,6 +179,7 @@ export default function TinBox({
                 zIndex: selectedTin === s.id ? 5 : 1,
                 filter: selectedTin === s.id ? 'drop-shadow(0 3px 8px rgba(0,0,0,0.5))' : 'none',
               }}
+              onClick={e => e.stopPropagation()}
               onMouseDown={e => {
                 e.stopPropagation();
                 setSelectedTin(s.id);

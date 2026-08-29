@@ -4,6 +4,7 @@ import ColorWheel from './ColorWheel';
 
 interface SidebarProps {
   pageColor: string;
+  backgroundColor: string;
   recentColors: string[];
   onColorChange: (c: string) => void;
   selectedDate: Date;
@@ -16,7 +17,7 @@ interface SidebarProps {
 const DEMO_DATES = ['2026-08-10', '2026-08-15', '2026-08-22', '2026-08-27', '2026-08-28'];
 
 export default function Sidebar({
-  pageColor, recentColors, onColorChange,
+  pageColor, backgroundColor, recentColors, onColorChange,
   selectedDate, onDateChange, journalDates = DEMO_DATES,
   bgImage, onBgImageChange,
 }: SidebarProps) {
@@ -65,7 +66,7 @@ export default function Sidebar({
       {/* Page background */}
       <section>
         <div className="text-xs font-semibold mb-2 uppercase tracking-wide" style={{ color: '#9C8070' }}>
-          พื้นหน้า
+          พื้นหลัง
         </div>
 
         {/* Background image upload */}
@@ -104,14 +105,14 @@ export default function Sidebar({
 
         {/* Color wheel — only when no bg image */}
         {!bgImage && (
-          <ColorWheel value={pageColor} onChange={onColorChange} recentColors={recentColors} />
+          <ColorWheel value={backgroundColor} onChange={onColorChange} recentColors={recentColors} />
         )}
 
         {/* With bg image — color tint overlay */}
         {bgImage && (
           <div>
-            <div className="text-xs mb-1" style={{ color: '#9C8070' }}>โทนสีพื้นหน้า</div>
-            <ColorWheel value={pageColor} onChange={onColorChange} recentColors={recentColors} />
+            <div className="text-xs mb-1" style={{ color: '#9C8070' }}>โทนสีพื้นหลัง</div>
+            <ColorWheel value={backgroundColor} onChange={onColorChange} recentColors={recentColors} />
           </div>
         )}
       </section>
