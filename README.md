@@ -1,47 +1,65 @@
 # จดหวาน (Jod Wan)
 
-## เปิดดูตอนพัฒนา (local)
+A scrapbook-on-a-desk journal app. Single scrapbook page as the visual
+centerpiece, a clickable Tin Box beside it holding decorations, background
+kept fully separate from the page content.
+
+## Local dev
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-## โครงสร้างไฟล์
+## File structure
 
-ทุกไฟล์ของแอปอยู่ใน `src/` ชั้นเดียว ไม่มีโฟลเดอร์ซ้อนกันหลายชั้น
-(ตั้งใจทำให้แบนแบบนี้เพื่อลากอัปโหลดผ่านหน้าเว็บ GitHub ได้ง่าย ไม่มีไฟล์ตกหล่น)
+Flat — everything under `src/` directly, no nested folders (this avoids the
+"files went missing on upload" problem with drag-and-drop uploads to GitHub).
 
 ```
 src/
-  main.tsx          entry point
-  App.tsx           หน้าจอหลัก ต่อทุกอย่างเข้าด้วยกัน
-  types.ts          type ที่ใช้ร่วมกันทั้งแอป
-  index.css         สไตล์ส่วนกลาง + ฟอนต์
-  BookSpread.tsx    สมุด 2 หน้า วาดเส้น/สติกเกอร์/โน้ต
-  Sidebar.tsx       แถบด้านซ้าย (เดสก์ท็อป): ปฏิทิน + สีพื้นหลัง
-  ToolDrawer.tsx    ลิ้นชักเครื่องมือ: สติกเกอร์/โน้ต/เพลง/พื้นหลัง
-  TinBox.tsx        กล่องดีบุก: เปลี่ยนหน้า + เลือกสไตล์หน้ากระดาษ + ตกแต่งกล่อง
-  CalendarWidget.tsx ปฏิทิน (พ.ศ.)
-  ColorWheel.tsx    วงล้อเลือกสี
-  DrawToolbar.tsx   แถบเลือกพู่กัน/สี ตอนโหมดวาด
-  NowPlayingCard.tsx การ์ดเพลงที่ฝังในหน้าสมุด
-  PagePattern.tsx   ลายพื้นหลังหน้ากระดาษ (เส้น/จุด/ตาราง ฯลฯ)
-  PaywallModal.tsx  ป๊อปอัพเมื่อครบโควต้าหน้าฟรีต่อวัน
+  main.tsx           entry point
+  App.tsx            the desk scene — pages/placedItems state, layout, wiring
+  types.ts           shared types (Page, PlacedItem, TinAsset, ...)
+  index.css          global styles + fonts
+  ScrapbookPage.tsx   a single page: drawing canvas, item drag/rotate/resize,
+                      edge drop-zones for moving items to another page
+  TinBox.tsx          the tin box object — click to open/close, tray with
+                      stickers/notes/music/decorate tabs
+  CalendarWidget.tsx  calendar (Buddhist Era years)
+  ColorWheel.tsx      color picker wheel
+  DrawToolbar.tsx     brush/color toolbar for draw mode
+  NowPlayingCard.tsx  the music card embedded on a page
+  PagePattern.tsx     page paper texture (lined/dotted/grid/kraft/watercolor/blank)
+  PaywallModal.tsx    shown when the daily free-page quota is used up
 ```
 
-## Deploy ขึ้น Vercel
+## Data model
 
-1. Push โปรเจกต์นี้ทั้งหมดขึ้น repo บน GitHub
-   (แนะนำ push ผ่านคำสั่ง `git add . && git commit -m "..." && git push`
-   แทนการลากไฟล์อัปโหลดผ่านหน้าเว็บ — ลากผ่านเว็บบางทีไฟล์ในโฟลเดอร์ซ้อนหาย)
-2. ไปที่ [vercel.com](https://vercel.com) → Sign in ด้วย GitHub
-3. **Add New → Project** → เลือก repo นี้
-4. Vercel จะ detect ว่าเป็น Vite project เองอัตโนมัติ ไม่ต้องแก้ค่าอะไร กด **Deploy**
-5. เสร็จแล้วจะได้ลิงก์ `ชื่อโปรเจกต์.vercel.app` ใช้งานได้ทันที
-   ทุกครั้งที่ push โค้ดใหม่ขึ้น `main` จะ deploy ให้อัตโนมัติ
+```
+pages = [{ id, pageColor, pageStyle, drawing?, dateKey? }]
+placedItems = [{ id, type, pageId, x, y, width, height, rotation, content, ... }]
+```
 
-### ถ้า build fail บน Vercel
+`x`/`y` on a placed item are **fractions (0–1) of the page's own box**, not
+raw pixels — that's what keeps sticker positions correct whether the page
+renders large (desktop) or small (mobile), instead of pixel positions
+computed for one screen size clipping on another.
 
-เช็คใน log ว่า error บอกว่าไฟล์ไหน "resolve ไม่เจอ" — ถ้าเจอแบบนั้นแปลว่าไฟล์นั้นตกหล่นตอน push
-เปิดหน้า repo บน GitHub เทียบกับลิสต์ไฟล์ในหัวข้อ "โครงสร้างไฟล์" ด้านบนว่าครบไหม
+An item's `pageId` is the only thing that decides which page it's on.
+Switching pages, closing/opening the Tin Box, or resizing the window never
+touches this data, so nothing resets or gets lost.
+
+## Deploy on Vercel
+
+1. Push this whole folder to a GitHub repo (`git add . && git commit && git push`
+   — avoid drag-and-drop web uploads, they can silently drop nested files)
+2. [vercel.com](https://vercel.com) → Add New → Project → pick the repo
+3. Vercel auto-detects the Vite project — just click Deploy
+4. Every push to `main` redeploys automatically
+
+### If the build fails
+
+Check the log for "resolve ไม่เจอ" / "not found" errors — that means a file
+didn't make it into the push. Compare the repo's file list against the
+structure above.
