@@ -535,7 +535,7 @@ export default function BookSpread({
         borderRadius: 5, overflow: 'hidden',
       }}>
         {/* Left page */}
-        <div ref={leftRef} className="paper-noise" style={{ ...pageBase, ...pageBg, borderRight: `1.5px solid ${spineColor}` }}
+        <div ref={leftRef} data-jodwan-page="left" className="paper-noise" style={{ ...pageBase, ...pageBg, borderRight: `1.5px solid ${spineColor}` }}
           onDragOver={e => { if (e.dataTransfer.types.includes('text/jodwan-sticker')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={e => { const emoji = e.dataTransfer.getData('text/jodwan-sticker'); if (!emoji) return; e.preventDefault(); const r = leftRef.current?.getBoundingClientRect(); if (!r) return; onAddElement({ type:'sticker', page:'left', x:Math.max(0, Math.min(r.width-58, e.clientX-r.left-29)), y:Math.max(0, Math.min(r.height-58, e.clientY-r.top-29)), width:58, height:58, rotation:(Math.random()-.5)*14, content:emoji }); }}
           {...pageEvents('left')}>
@@ -559,7 +559,7 @@ export default function BookSpread({
         </div>
 
         {/* Right page */}
-        <div ref={rightRef} className="paper-noise" style={{ ...pageBase, ...pageBg, borderLeft: `1.5px solid ${spineColor}` }}
+        <div ref={rightRef} data-jodwan-page="right" className="paper-noise" style={{ ...pageBase, ...pageBg, borderLeft: `1.5px solid ${spineColor}` }}
           onDragOver={e => { if (e.dataTransfer.types.includes('text/jodwan-sticker')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={e => { const emoji = e.dataTransfer.getData('text/jodwan-sticker'); if (!emoji) return; e.preventDefault(); const r = rightRef.current?.getBoundingClientRect(); if (!r) return; onAddElement({ type:'sticker', page:'right', x:Math.max(0, Math.min(r.width-58, e.clientX-r.left-29)), y:Math.max(0, Math.min(r.height-58, e.clientY-r.top-29)), width:58, height:58, rotation:(Math.random()-.5)*14, content:emoji }); }}
           {...pageEvents('right')}>

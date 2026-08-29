@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
-import { TinSticker, PageStyle, JournalElement } from './types';
+import { TinSticker, TinAsset, PageStyle, JournalElement } from './types';
 
 interface TinBoxProps {
   currentSpread: number;
@@ -10,6 +10,8 @@ interface TinBoxProps {
   onTinColorChange: (c: string) => void;
   tinStickers: TinSticker[];
   onTinStickerUpdate: (stickers: TinSticker[]) => void;
+  tinAssets: TinAsset[];
+  onTinAssetsChange: (assets: TinAsset[]) => void;
   onAddElement: (el: Omit<JournalElement, 'id'>) => string;
   pageStyle: PageStyle;
   onPageStyleChange: (s: PageStyle) => void;
@@ -43,17 +45,26 @@ interface DragTin {
   origX: number; origY: number;
 }
 
+interface InventoryDrag {
+  asset: TinAsset;
+  startX: number;
+  startY: number;
+  moved: boolean;
+}
+
 export default function TinBox({
   currentSpread, totalSpreads, onSpreadChange, onAddSpread,
-  tinColor, onTinColorChange, tinStickers, onTinStickerUpdate, onAddElement,
+  tinColor, onTinColorChange, tinStickers, onTinStickerUpdate, tinAssets, onTinAssetsChange, onAddElement,
   pageStyle, onPageStyleChange, mobile = false, minimal = false,
 }: TinBoxProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragTin | null>(null);
+  const inventoryDragRef = useRef<InventoryDrag | null>(null);
   const [selectedTin, setSelectedTin] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [lidAngle, setLidAngle] = useState(0); // 0=closed, 1=open (for CSS)
   const [tab, setTab] = useState<'decorate' | 'pages'>('decorate');
+  const [dragGhost, setDragGhost] = useState<{ asset: TinAsset; x: number; y: number } | null>(null);
 
   const shade = TIN_COLORS.find(c => c.value === tinColor) ?? TIN_COLORS[0];
 
@@ -105,12 +116,65 @@ export default function TinBox({
   }, [tinStickers, onTinStickerUpdate]);
 
   const spread = currentSpread + 1;
+  const inventory = [...QUICK_STICKERS.map((emoji) => ({ id: `emoji-${emoji}`, emoji })), ...tinAssets];
 
-  const handleDropSticker = useCallback((emoji: string) => {
+  const addAssetToPage = useCallback((asset: TinAsset, page: 'left' | 'right' = 'left', x = 70, y = 70) => {
     onAddElement({
-      type: 'sticker', page: 'left', x: 70, y: 70, width: 58, height: 58, rotation: (Math.random() - 0.5) * 16, content: emoji,
+      type: 'sticker', page, x, y, width: asset.imageSrc ? 96 : 58, height: asset.imageSrc ? 96 : 58,
+      rotation: (Math.random() - 0.5) * 16, content: asset.emoji ?? '', imageSrc: asset.imageSrc,
     });
   }, [onAddElement]);
+
+  // Pointer dragging works on mouse, trackpad, and touch. It avoids the
+  // browser-only HTML drag API so objects can leave the Tin Box naturally.
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const active = inventoryDragRef.current;
+      if (!active) return;
+      if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) > 6) active.moved = true;
+      if (active.moved) setDragGhost({ asset: active.asset, x: event.clientX, y: event.clientY });
+    };
+    const onUp = (event: PointerEvent) => {
+      const active = inventoryDragRef.current;
+      if (!active) return;
+      if (active.moved) {
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-jodwan-page]');
+        if (target) {
+          const rect = target.getBoundingClientRect();
+          const size = active.asset.imageSrc ? 96 : 58;
+          const page = target.dataset.jodwanPage === 'right' ? 'right' : 'left';
+          addAssetToPage(active.asset, page, Math.max(0, Math.min(rect.width - size, event.clientX - rect.left - size / 2)), Math.max(0, Math.min(rect.height - size, event.clientY - rect.top - size / 2)));
+        }
+      }
+      inventoryDragRef.current = null;
+      setDragGhost(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+  }, [addAssetToPage]);
+
+  const handleInventoryPointerDown = (event: React.PointerEvent, asset: TinAsset) => {
+    event.stopPropagation();
+    inventoryDragRef.current = { asset, startX: event.clientX, startY: event.clientY, moved: false };
+  };
+
+  const handleInventoryClick = (event: React.MouseEvent, asset: TinAsset) => {
+    event.stopPropagation();
+    if (!inventoryDragRef.current?.moved) addAssetToPage(asset);
+  };
+
+  const handleAssetUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      onTinAssetsChange([...tinAssets, { id: `photo-${Date.now()}`, imageSrc: reader.result }]);
+    };
+    reader.readAsDataURL(file);
+  };
 
   return (
     <div
@@ -141,22 +205,21 @@ export default function TinBox({
           <div className="tin-paper" />
           <div className="tin-inventory-label">STICKERS</div>
           <div className="tin-inventory-grid">
-            {QUICK_STICKERS.map((emoji) => (
+            {inventory.map((asset) => (
               <div
-                key={emoji}
+                key={asset.id}
                 className="tin-inventory-item"
-                draggable
-                title="ลากออกไปวางบนสมุด"
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = 'copy';
-                  e.dataTransfer.setData('text/jodwan-sticker', emoji);
-                }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); handleDropSticker(emoji); }}
-              >{emoji}</div>
+                title="ลากออกไปวางบนสมุด หรือคลิกเพื่อวางทันที"
+                onPointerDown={(event) => handleInventoryPointerDown(event, asset)}
+                onClick={(event) => handleInventoryClick(event, asset)}
+              >{asset.imageSrc ? <img src={asset.imageSrc} alt="uploaded sticker" /> : asset.emoji}</div>
             ))}
           </div>
-          <div className="tin-hint">ลากสติกเกอร์ออกไปวางบนสมุด<br/>หรือแตะเพื่อวางทันที</div>
+          <label className="tin-upload">
+            <input type="file" accept="image/*" onChange={handleAssetUpload} />
+            ＋ add photo to tin
+          </label>
+          <div className="tin-hint">ลากออกไปวางบนสมุด หรือคลิกเพื่อวางทันที</div>
         </div>
 
         <div className="tin-body" style={{ background: `linear-gradient(160deg, ${tinColor}, ${shade.shine} 35%, ${adjustColor(tinColor,-28)})` }}>
@@ -173,6 +236,12 @@ export default function TinBox({
           </div>
         </div>
       </div>
+
+      {dragGhost && (
+        <div className="tin-drag-ghost" style={{ left: dragGhost.x, top: dragGhost.y }}>
+          {dragGhost.asset.imageSrc ? <img src={dragGhost.asset.imageSrc} alt="" /> : dragGhost.asset.emoji}
+        </div>
+      )}
 
       {!minimal && <>
       {/* Page navigation */}

@@ -44,3 +44,9 @@ export interface TinSticker {
   rotation: number;
   scale: number;
 }
+
+export interface TinAsset {
+  id: string;
+  emoji?: string;
+  imageSrc?: string;
+}

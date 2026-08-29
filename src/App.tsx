@@ -4,7 +4,7 @@ import ToolDrawer from './ToolDrawer';
 import CalendarWidget from './CalendarWidget';
 import PaywallModal from './PaywallModal';
 import TinBox from './TinBox';
-import { JournalElement, NowPlayingInfo, Spread, TinSticker, PageStyle } from './types';
+import { JournalElement, NowPlayingInfo, Spread, TinSticker, TinAsset, PageStyle } from './types';
 
 const FREE_PAGES_PER_DAY = 1;
 
@@ -64,6 +64,7 @@ export default function App() {
 
   const [tinColor, setTinColor] = useState('#6B9E8C');
   const [tinStickers, setTinStickers] = useState<TinSticker[]>(INITIAL_TIN_STICKERS);
+  const [tinAssets, setTinAssets] = useState<TinAsset[]>([]);
 
   const [mobileSheet, setMobileSheet] = useState(false);
   const [mobileCalOpen, setMobileCalOpen] = useState(false);
@@ -251,7 +252,7 @@ export default function App() {
           />
         </div>
 
-        {/* Tin box lives on the desk, rather than in a fixed editor sidebar. */}
+        {/* Tin box panel */}
         <TinBox
           currentSpread={currentSpreadIdx}
           totalSpreads={spreads.length}
@@ -261,6 +262,8 @@ export default function App() {
           onTinColorChange={setTinColor}
           tinStickers={tinStickers}
           onTinStickerUpdate={setTinStickers}
+          tinAssets={tinAssets}
+          onTinAssetsChange={setTinAssets}
           onAddElement={addElement}
           pageStyle={spread.pageStyle}
           onPageStyleChange={s => updateSpread('pageStyle', s as PageStyle)}
@@ -374,6 +377,8 @@ export default function App() {
               onTinColorChange={setTinColor}
               tinStickers={tinStickers}
               onTinStickerUpdate={setTinStickers}
+              tinAssets={tinAssets}
+              onTinAssetsChange={setTinAssets}
               onAddElement={addElement}
               pageStyle={spread.pageStyle}
               onPageStyleChange={s => updateSpread('pageStyle', s as PageStyle)}
