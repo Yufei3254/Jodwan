@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
-import { TinSticker, PageStyle } from './types';
+import { TinSticker, PageStyle, JournalElement } from './types';
 
 interface TinBoxProps {
   currentSpread: number;
@@ -10,6 +10,7 @@ interface TinBoxProps {
   onTinColorChange: (c: string) => void;
   tinStickers: TinSticker[];
   onTinStickerUpdate: (stickers: TinSticker[]) => void;
+  onAddElement: (el: Omit<JournalElement, 'id'>) => string;
   pageStyle: PageStyle;
   onPageStyleChange: (s: PageStyle) => void;
   mobile?: boolean; // render full-width for a mobile bottom sheet instead of the fixed desktop rail
@@ -43,7 +44,7 @@ interface DragTin {
 
 export default function TinBox({
   currentSpread, totalSpreads, onSpreadChange, onAddSpread,
-  tinColor, onTinColorChange, tinStickers, onTinStickerUpdate,
+  tinColor, onTinColorChange, tinStickers, onTinStickerUpdate, onAddElement,
   pageStyle, onPageStyleChange, mobile = false,
 }: TinBoxProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -104,103 +105,72 @@ export default function TinBox({
 
   const spread = currentSpread + 1;
 
+  const handleDropSticker = useCallback((emoji: string) => {
+    onAddElement({
+      type: 'sticker', page: 'left', x: 70, y: 70, width: 58, height: 58, rotation: (Math.random() - 0.5) * 16, content: emoji,
+    });
+  }, [onAddElement]);
+
   return (
     <div
-      className={mobile ? 'flex flex-col overflow-y-auto hide-scrollbar py-4 px-4 gap-4' : 'flex flex-col h-full overflow-y-auto hide-scrollbar py-4 px-3 gap-4'}
-      style={mobile
-        ? { width: '100%', maxHeight: '68vh', background: 'transparent' }
-        : { width: 160, background: '#1A1208', borderLeft: '1px solid rgba(255,255,255,0.06)' }}
+      className={mobile ? 'flex flex-col overflow-y-auto hide-scrollbar py-4 px-4 gap-4' : 'tin-rail flex flex-col h-full overflow-y-auto hide-scrollbar py-5 px-4 gap-4'}
+      style={mobile ? { width: '100%', maxHeight: '68vh', background: 'transparent' } : { width: 260, background: 'rgba(28,18,10,0.82)', borderLeft: '1px solid rgba(255,255,255,0.08)' }}
     >
-      {/* Tin box */}
-      <div
-        className="flex flex-col items-center gap-0"
-        style={{ cursor: 'pointer' }}
-        onClick={() => setIsOpen(v => !v)}
-        title={isOpen ? 'ปิดกล่องดีบุก' : 'เปิดกล่องดีบุก'}
-      >
-        {/* Lid — lifts when open */}
-        <div
-          onClick={e => { e.stopPropagation(); setIsOpen(v => !v); }}
-          className="relative w-full rounded-t-xl overflow-hidden select-none"
-          style={{
-            height: 28,
-            background: `linear-gradient(to bottom, ${shade.shine}, ${tinColor})`,
-            transform: `perspective(200px) rotateX(${lidAngle * -38}deg)`,
-            transformOrigin: 'bottom center',
-            transition: 'none',
-            boxShadow: '0 -2px 8px rgba(0,0,0,0.4)',
-          }}
+      {/* Tin box — the object itself is the control. */}
+      <div className={`tin-object ${isOpen ? 'is-open' : 'is-closed'}`}>
+        <button
+          type="button"
+          aria-label={isOpen ? 'ปิดกล่องดีบุก' : 'เปิดกล่องดีบุก'}
+          onClick={() => setIsOpen(v => !v)}
+          className="tin-click-area"
         >
-          {/* Lid shine */}
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(255,255,255,0.25) 0%, transparent 60%)' }} />
-          {/* Latch */}
-          <div className="absolute left-1/2 -translate-x-1/2 bottom-1 w-6 h-2 rounded-full"
-            style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)' }} />
-        </div>
+          <div className="tin-lid" style={{ background: `linear-gradient(145deg, ${shade.shine}, ${tinColor} 55%, ${adjustColor(tinColor,-25)})` }}>
+            <span className="tin-brand">จดหวาน</span>
+            <span className="tin-latch" />
+          </div>
+          <div className="tin-rim" style={{ background: adjustColor(tinColor, -42) }} />
+        </button>
 
-        {/* Body */}
         <div
           ref={surfaceRef}
-          className="relative w-full overflow-hidden select-none"
-          style={{
-            height: 160,
-            background: `linear-gradient(160deg, ${tinColor} 0%, ${shade.shine} 35%, ${tinColor} 70%, ${adjustColor(tinColor, -30)} 100%)`,
-            boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.3), 0 4px 16px rgba(0,0,0,0.5)',
-          }}
+          className="tin-inside"
           onClick={() => setSelectedTin(null)}
+          style={{ background: `linear-gradient(145deg, ${adjustColor(tinColor,-38)}, #24170D 70%)` }}
         >
-          {/* Metallic sheen lines */}
-          <div className="absolute inset-0 pointer-events-none" style={{
-            background: 'repeating-linear-gradient(90deg, transparent, transparent 20px, rgba(255,255,255,0.03) 20px, rgba(255,255,255,0.03) 21px)',
-          }} />
-
-          {/* App name engraved */}
-          <div className="absolute bottom-3 left-0 right-0 text-center pointer-events-none"
-            style={{
-              fontFamily: "'Charmonman', cursive",
-              fontSize: 13, fontWeight: 700,
-              color: adjustColor(tinColor, -60),
-              textShadow: `1px 1px 0 ${adjustColor(tinColor, 20)}`,
-              opacity: 0.7,
-            }}>
-            จดหวาน
+          <div className="tin-paper" />
+          <div className="tin-inventory-label">STICKERS</div>
+          <div className="tin-inventory-grid">
+            {QUICK_STICKERS.map((emoji) => (
+              <div
+                key={emoji}
+                className="tin-inventory-item"
+                draggable
+                title="ลากออกไปวางบนสมุด"
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'copy';
+                  e.dataTransfer.setData('text/jodwan-sticker', emoji);
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); handleDropSticker(emoji); }}
+              >{emoji}</div>
+            ))}
           </div>
-
-          {/* Decoratable stickers on tin */}
-          {tinStickers.map(s => (
-            <div
-              key={s.id}
-              className="absolute"
-              style={{
-                left: `${s.x}%`, top: `${s.y}%`,
-                fontSize: 20 * s.scale,
-                transform: `rotate(${s.rotation}deg)`,
-                cursor: 'grab',
-                zIndex: selectedTin === s.id ? 5 : 1,
-                filter: selectedTin === s.id ? 'drop-shadow(0 3px 8px rgba(0,0,0,0.5))' : 'none',
-              }}
-              onClick={e => e.stopPropagation()}
-              onMouseDown={e => {
-                e.stopPropagation();
-                setSelectedTin(s.id);
-                dragRef.current = { id: s.id, startX: e.clientX, startY: e.clientY, origX: s.x, origY: s.y };
-              }}
-              onDoubleClick={e => { e.stopPropagation(); removeTinSticker(s.id); }}
-            >
-              {s.emoji}
-              {selectedTin === s.id && (
-                <button
-                  className="absolute flex items-center justify-center rounded-full text-white"
-                  style={{ top: -8, right: -8, width: 14, height: 14, background: '#D94040', fontSize: 9, zIndex: 10 }}
-                  onMouseDown={e => { e.stopPropagation(); removeTinSticker(s.id); }}
-                >×</button>
-              )}
-            </div>
-          ))}
+          <div className="tin-hint">ลากสติกเกอร์ออกไปวางบนสมุด<br/>หรือแตะเพื่อวางทันที</div>
         </div>
 
-        {/* Base */}
-        <div className="w-full rounded-b-lg" style={{ height: 10, background: adjustColor(tinColor, -50), boxShadow: '0 4px 12px rgba(0,0,0,0.5)' }} />
+        <div className="tin-body" style={{ background: `linear-gradient(160deg, ${tinColor}, ${shade.shine} 35%, ${adjustColor(tinColor,-28)})` }}>
+          <div className="tin-body-shine" />
+          <div className="tin-sticker-layer">
+            {tinStickers.map(s => (
+              <div key={s.id} className="tin-decoration" style={{ left: `${s.x}%`, top: `${s.y}%`, fontSize: 20 * s.scale, transform: `rotate(${s.rotation}deg)` }}
+                onPointerDown={e => { e.stopPropagation(); setSelectedTin(s.id); dragRef.current = { id: s.id, startX: e.clientX, startY: e.clientY, origX: s.x, origY: s.y }; }}
+                onDoubleClick={e => { e.stopPropagation(); removeTinSticker(s.id); }}>
+                {s.emoji}
+                {selectedTin === s.id && <button onPointerDown={e => { e.stopPropagation(); removeTinSticker(s.id); }} className="tin-delete">×</button>}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Page navigation */}

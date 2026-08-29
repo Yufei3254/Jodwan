@@ -43,3 +43,36 @@ html, body, #root {
 .anim-slide-up  { animation: slide-up  0.3s cubic-bezier(0.34,1.56,0.64,1) both; }
 .anim-spring    { animation: spring-pop 0.35s cubic-bezier(0.34,1.56,0.64,1) both; }
 .anim-sheet-up  { animation: sheet-up  0.4s cubic-bezier(0.22,1,0.36,1) both; }
+
+/* Jodwan scrapbook workspace */
+.jodwan-app { position: relative; overflow: hidden; }
+.desktop-workspace { background: radial-gradient(circle at 52% 46%, rgba(132,92,58,.18), transparent 42%), #241910; }
+.book-workspace { background-color: #3a281b; background-repeat: no-repeat; background-blend-mode: soft-light; padding: 34px 42px 28px; }
+.book-workspace::before { content: ''; position:absolute; inset:0; pointer-events:none; background: radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,.26) 100%); }
+.book-workspace > * { position: relative; z-index: 1; width: min(100%, 980px); }
+.tin-rail { box-shadow: inset 12px 0 35px rgba(0,0,0,.18); }
+.tin-object { position:relative; width:100%; perspective:900px; }
+.tin-click-area { appearance:none; border:0; background:none; padding:0; width:100%; cursor:pointer; position:relative; z-index:5; }
+.tin-lid { height:82px; border-radius:16px 16px 8px 8px; position:relative; display:flex; align-items:center; justify-content:center; box-shadow: 0 10px 20px rgba(0,0,0,.32), inset 0 2px 3px rgba(255,255,255,.25); transform-origin: bottom center; transition: transform .48s cubic-bezier(.2,.75,.25,1), filter .25s; overflow:hidden; }
+.tin-lid::after { content:''; position:absolute; inset:8px; border:1px solid rgba(255,255,255,.16); border-radius:11px 11px 5px 5px; }
+.tin-brand { font-family:'Charmonman',cursive; font-weight:700; font-size:22px; color:rgba(255,248,230,.78); text-shadow:0 2px 2px rgba(0,0,0,.28); }
+.tin-latch { position:absolute; bottom:7px; width:32px; height:6px; border-radius:99px; background:rgba(30,20,12,.35); box-shadow: inset 0 1px rgba(255,255,255,.18); }
+.tin-rim { height:9px; border-radius:0 0 7px 7px; box-shadow:0 5px 10px rgba(0,0,0,.35); }
+.tin-inside { position:absolute; left:0; right:0; top:60px; height:205px; border-radius:10px; padding:18px 15px 12px; opacity:0; transform:translateY(-8px) scale(.98); pointer-events:none; transition:opacity .25s ease, transform .4s cubic-bezier(.2,.8,.2,1); box-shadow:inset 0 2px 10px rgba(0,0,0,.45), 0 12px 24px rgba(0,0,0,.25); overflow:hidden; }
+.tin-paper { position:absolute; inset:9px; border-radius:8px; background:rgba(246,226,192,.08); border:1px solid rgba(255,239,211,.09); pointer-events:none; }
+.tin-inventory-label { position:relative; color:rgba(255,239,211,.48); font:600 9px/1 'Mitr',sans-serif; letter-spacing:.14em; margin-bottom:10px; }
+.tin-inventory-grid { position:relative; display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+.tin-inventory-item { aspect-ratio:1; display:flex; align-items:center; justify-content:center; font-size:27px; border-radius:9px; background:rgba(255,248,230,.07); border:1px solid rgba(255,255,255,.07); cursor:grab; user-select:none; transition:transform .15s, background .15s; }
+.tin-inventory-item:hover { transform:translateY(-3px) rotate(-2deg); background:rgba(255,248,230,.13); }
+.tin-inventory-item:active { cursor:grabbing; transform:scale(.94); }
+.tin-hint { position:relative; margin-top:9px; text-align:center; color:rgba(255,239,211,.28); font:10px/1.5 'Mali',sans-serif; }
+.tin-body { height:86px; border-radius:7px 7px 14px 14px; position:relative; overflow:hidden; box-shadow:inset 0 2px 6px rgba(0,0,0,.3), 0 8px 16px rgba(0,0,0,.35); }
+.tin-body-shine { position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0,transparent 22px,rgba(255,255,255,.035) 23px,transparent 24px); pointer-events:none; }
+.tin-sticker-layer { position:absolute; inset:0; }
+.tin-decoration { position:absolute; cursor:grab; user-select:none; line-height:1; }
+.tin-delete { position:absolute; right:-9px; top:-9px; border:0; border-radius:50%; width:17px; height:17px; background:#d94040; color:white; font-size:11px; line-height:17px; padding:0; }
+.tin-object.is-closed .tin-lid { transform:translateY(0) rotateX(0deg); }
+.tin-object.is-open .tin-lid { transform:translateY(-30px) rotateX(48deg); filter:brightness(1.04); }
+.tin-object.is-open .tin-inside { opacity:1; transform:translateY(0) scale(1); pointer-events:auto; }
+.tin-object.is-open .tin-body { transform:translateY(113px); }
+.tin-body { transition:transform .4s cubic-bezier(.2,.8,.2,1); }

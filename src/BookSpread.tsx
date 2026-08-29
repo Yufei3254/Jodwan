@@ -6,7 +6,6 @@ import PagePattern from './PagePattern';
 
 interface BookSpreadProps {
   pageColor: string;
-  backgroundColor: string;
   bgImage?: string;
   pageStyle: PageStyle;
   elements: JournalElement[];
@@ -14,6 +13,7 @@ interface BookSpreadProps {
   onSelect: (id: string | null) => void;
   onUpdate: (id: string, updates: Partial<JournalElement>) => void;
   onDelete: (id: string) => void;
+  onAddElement: (el: Omit<JournalElement, 'id'>) => string;
   nowPlaying: NowPlayingInfo | null;
   onPlayingChange: (info: NowPlayingInfo | null) => void;
   drawMode: boolean;
@@ -30,9 +30,8 @@ interface DragState {
   startX: number; startY: number;
   origX: number; origY: number;
   origW: number; origH: number;
-  grabOffsetX: number; grabOffsetY: number;
-  page: CanvasPage;
   elCx: number; elCy: number;
+  startPage: CanvasPage;
 }
 
 interface DrawPoint { x: number; y: number; pressure: number; }
@@ -146,7 +145,7 @@ function adaptiveStabilizer(dist: number): number {
 type CanvasPage = 'left' | 'right';
 
 export default function BookSpread({
-  pageColor, backgroundColor, bgImage, pageStyle, elements, selectedId, onSelect, onUpdate, onDelete,
+  pageColor, bgImage, pageStyle, elements, selectedId, onSelect, onUpdate, onDelete, onAddElement,
   nowPlaying, onPlayingChange, drawMode, onDrawModeChange,
   spreadId, onSaveDrawing, initialDrawLeft, initialDrawRight,
 }: BookSpreadProps) {
@@ -221,27 +220,22 @@ export default function BookSpread({
       const dy = e.clientY - d.startY;
 
       if (d.type === 'move') {
-        // The element follows the pointer and can cross the centre spine.
-        // Once the pointer enters the other paper, persist the new page +
-        // local coordinates instead of keeping it trapped on its original page.
+        // While dragging, detect which paper the pointer is currently over.
+        // This makes an element a true movable scrapbook object rather than
+        // being permanently trapped on the page where it was created.
         const leftRect = leftRef.current?.getBoundingClientRect();
         const rightRect = rightRef.current?.getBoundingClientRect();
-        let targetPage: CanvasPage = d.page;
-        let targetRect = d.page === 'left' ? leftRect : rightRect;
-        if (leftRect && e.clientX >= leftRect.left && e.clientX <= leftRect.right && e.clientY >= leftRect.top && e.clientY <= leftRect.bottom) {
-          targetPage = 'left';
-          targetRect = leftRect;
-        } else if (rightRect && e.clientX >= rightRect.left && e.clientX <= rightRect.right && e.clientY >= rightRect.top && e.clientY <= rightRect.bottom) {
-          targetPage = 'right';
-          targetRect = rightRect;
+        let targetPage: CanvasPage = d.startPage;
+        let targetRect = d.startPage === 'left' ? leftRect : rightRect;
+        if (rightRect && e.clientX >= rightRect.left && e.clientX <= rightRect.right && e.clientY >= rightRect.top && e.clientY <= rightRect.bottom) {
+          targetPage = 'right'; targetRect = rightRect;
+        } else if (leftRect && e.clientX >= leftRect.left && e.clientX <= leftRect.right && e.clientY >= leftRect.top && e.clientY <= leftRect.bottom) {
+          targetPage = 'left'; targetRect = leftRect;
         }
         if (targetRect) {
-          const maxX = Math.max(0, targetRect.width - d.origW);
-          const maxY = Math.max(0, targetRect.height - d.origH);
-          const x = Math.max(0, Math.min(maxX, e.clientX - targetRect.left - d.grabOffsetX));
-          const y = Math.max(0, Math.min(maxY, e.clientY - targetRect.top - d.grabOffsetY));
-          d.page = targetPage;
-          onUpdate(d.id, { page: targetPage, x, y });
+          const x = Math.max(0, Math.min(targetRect.width - d.origW, e.clientX - targetRect.left - d.origW / 2));
+          const y = Math.max(0, Math.min(targetRect.height - d.origH, e.clientY - targetRect.top - d.origH / 2));
+          onUpdate(d.id, { x, y, page: targetPage });
         }
         // Check trash hover
         const tr = trashRef.current?.getBoundingClientRect();
@@ -530,22 +524,19 @@ export default function BookSpread({
     touchAction: drawMode ? 'none' : 'auto',
   };
 
-  const bookBackdrop = {
-    backgroundColor,
-    ...(bgImage ? { backgroundImage: `linear-gradient(rgba(255,255,255,0.04), rgba(255,255,255,0.04)), url(${bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}),
-  };
+  const pageBg = { background: pageColor };
 
   return (
-    <div className="relative flex flex-col w-full h-full min-h-0 rounded-2xl overflow-hidden" style={bookBackdrop}>
-      {/* decorative desk/backdrop layer — never part of either paper page */}
-      <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 35%, rgba(255,255,255,0.10), transparent 58%), linear-gradient(135deg, rgba(80,45,20,0.10), transparent 45%)' }} />
+    <div className="flex flex-col w-full h-full min-h-0 book-shell" style={bgImage ? { backgroundImage: `url(${bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
       {/* Book */}
-      <div className="relative flex flex-1 min-h-0 m-2 md:m-3" style={{
-        boxShadow: '0 28px 80px rgba(0,0,0,0.42), 0 0 0 1px rgba(0,0,0,0.18)',
-        borderRadius: 7, overflow: 'hidden',
+      <div className="flex flex-1 min-h-0" style={{
+        boxShadow: '0 28px 80px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,0,0,0.25)',
+        borderRadius: 5, overflow: 'hidden',
       }}>
         {/* Left page */}
-        <div className="paper-noise" style={{ ...pageBase, background: pageColor, borderRight: `1.5px solid ${spineColor}` }}
+        <div className="paper-noise" style={{ ...pageBase, ...pageBg, borderRight: `1.5px solid ${spineColor}` }}
+          onDragOver={e => { if (e.dataTransfer.types.includes('text/jodwan-sticker')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+          onDrop={e => { const emoji = e.dataTransfer.getData('text/jodwan-sticker'); if (!emoji) return; e.preventDefault(); const r = leftRef.current?.getBoundingClientRect(); if (!r) return; onAddElement({ type:'sticker', page:'left', x:Math.max(0, Math.min(r.width-58, e.clientX-r.left-29)), y:Math.max(0, Math.min(r.height-58, e.clientY-r.top-29)), width:58, height:58, rotation:(Math.random()-.5)*14, content:emoji }); }}
           {...pageEvents('left')}>
           <PagePattern style={pageStyle} ink={textColor} idSuffix="l" />
           <canvas ref={leftCanvasRef} className="absolute inset-0"
@@ -567,7 +558,9 @@ export default function BookSpread({
         </div>
 
         {/* Right page */}
-        <div className="paper-noise" style={{ ...pageBase, background: pageColor, borderLeft: `1.5px solid ${spineColor}` }}
+        <div className="paper-noise" style={{ ...pageBase, ...pageBg, borderLeft: `1.5px solid ${spineColor}` }}
+          onDragOver={e => { if (e.dataTransfer.types.includes('text/jodwan-sticker')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+          onDrop={e => { const emoji = e.dataTransfer.getData('text/jodwan-sticker'); if (!emoji) return; e.preventDefault(); const r = rightRef.current?.getBoundingClientRect(); if (!r) return; onAddElement({ type:'sticker', page:'right', x:Math.max(0, Math.min(r.width-58, e.clientX-r.left-29)), y:Math.max(0, Math.min(r.height-58, e.clientY-r.top-29)), width:58, height:58, rotation:(Math.random()-.5)*14, content:emoji }); }}
           {...pageEvents('right')}>
           <PagePattern style={pageStyle} ink={textColor} idSuffix="r" />
           <canvas ref={rightCanvasRef} className="absolute inset-0"

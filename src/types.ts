@@ -28,7 +28,6 @@ export type PageStyle = 'lined' | 'dotted' | 'grid' | 'blank' | 'kraft' | 'water
 export interface Spread {
   id: string;
   pageColor: string;
-  backgroundColor: string;
   pageStyle: PageStyle;
   bgImage?: string;   // data URL
   elements: JournalElement[];

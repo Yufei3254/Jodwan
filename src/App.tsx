@@ -14,7 +14,7 @@ function toISO(d: Date) {
 }
 
 const makeSpread = (id: string, pageColor = '#FFFDF8', pageStyle: PageStyle = 'lined', dateKey?: string): Spread => ({
-  id, pageColor, backgroundColor: '#D8C5AF', pageStyle, elements: [], drawLeft: '', drawRight: '', dateKey,
+  id, pageColor, pageStyle, elements: [], drawLeft: '', drawRight: '', dateKey,
 });
 
 const INITIAL_SPREADS: Spread[] = [
@@ -81,11 +81,6 @@ export default function App() {
 
   const handleColorChange = useCallback((color: string) => {
     updateSpread('pageColor', color);
-    setRecentColors(prev => [color, ...prev.filter(c => c !== color)].slice(0, 6));
-  }, [updateSpread]);
-
-  const handleBackgroundColorChange = useCallback((color: string) => {
-    updateSpread('backgroundColor', color);
     setRecentColors(prev => [color, ...prev.filter(c => c !== color)].slice(0, 6));
   }, [updateSpread]);
 
@@ -191,12 +186,12 @@ export default function App() {
 
   const BookArea = (
     <div
-      className="flex-1 flex flex-col items-stretch justify-center p-4 md:p-5 min-h-0"
+      className="book-workspace flex-1 flex flex-col items-center justify-center min-h-0 relative"
       onClick={() => setSelectedId(null)}
+      style={spread.bgImage ? { backgroundImage: `url(${spread.bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
     >
       <BookSpread
         pageColor={spread.pageColor}
-        backgroundColor={spread.backgroundColor}
         bgImage={spread.bgImage}
         pageStyle={spread.pageStyle}
         elements={spread.elements}
@@ -204,6 +199,7 @@ export default function App() {
         onSelect={setSelectedId}
         onUpdate={updateElement}
         onDelete={deleteElement}
+        onAddElement={addElement}
         nowPlaying={nowPlaying}
         onPlayingChange={setNowPlaying}
         drawMode={drawMode}
@@ -228,26 +224,21 @@ export default function App() {
     drawMode,
     onDrawModeChange: setDrawMode,
     pageColor: spread.pageColor,
-    backgroundColor: spread.backgroundColor,
     recentColors,
-    onColorChange: (color: string) => {
-      updateSpread('backgroundColor', color);
-      setRecentColors(prev => [color, ...prev.filter(c => c !== color)].slice(0, 6));
-    },
+    onColorChange: handleColorChange,
     bgImage: spread.bgImage,
     onBgImageChange: (v: string | undefined) => updateSpread('bgImage', v),
   };
 
   return (
-    <div className="flex flex-col h-full" style={{ background: '#1C1510' }}>
+    <div className="flex flex-col h-full jodwan-app" style={{ background: '#241910' }}>
 
       {/* ── Desktop ── */}
-      <div className="hidden md:flex flex-1 min-h-0">
+      <div className="hidden md:flex flex-1 min-h-0 desktop-workspace">
         <Sidebar
           pageColor={spread.pageColor}
-          backgroundColor={spread.backgroundColor}
           recentColors={recentColors}
-          onColorChange={handleBackgroundColorChange}
+          onColorChange={handleColorChange}
           selectedDate={selectedDate}
           onDateChange={handleDateChange}
           journalDates={journalDates}
@@ -276,6 +267,7 @@ export default function App() {
           onTinColorChange={setTinColor}
           tinStickers={tinStickers}
           onTinStickerUpdate={setTinStickers}
+          onAddElement={addElement}
           pageStyle={spread.pageStyle}
           onPageStyleChange={s => updateSpread('pageStyle', s as PageStyle)}
         />
@@ -387,6 +379,7 @@ export default function App() {
               onTinColorChange={setTinColor}
               tinStickers={tinStickers}
               onTinStickerUpdate={setTinStickers}
+              onAddElement={addElement}
               pageStyle={spread.pageStyle}
               onPageStyleChange={s => updateSpread('pageStyle', s as PageStyle)}
             />
