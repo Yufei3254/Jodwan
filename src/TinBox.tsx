@@ -14,6 +14,7 @@ interface TinBoxProps {
   pageStyle: PageStyle;
   onPageStyleChange: (s: PageStyle) => void;
   mobile?: boolean; // render full-width for a mobile bottom sheet instead of the fixed desktop rail
+  minimal?: boolean; // object-only version used on the scrapbook desk
 }
 
 const TIN_COLORS: { label: string; value: string; shine: string }[] = [
@@ -45,7 +46,7 @@ interface DragTin {
 export default function TinBox({
   currentSpread, totalSpreads, onSpreadChange, onAddSpread,
   tinColor, onTinColorChange, tinStickers, onTinStickerUpdate, onAddElement,
-  pageStyle, onPageStyleChange, mobile = false,
+  pageStyle, onPageStyleChange, mobile = false, minimal = false,
 }: TinBoxProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragTin | null>(null);
@@ -113,8 +114,8 @@ export default function TinBox({
 
   return (
     <div
-      className={mobile ? 'flex flex-col overflow-y-auto hide-scrollbar py-4 px-4 gap-4' : 'tin-rail flex flex-col h-full overflow-y-auto hide-scrollbar py-5 px-4 gap-4'}
-      style={mobile ? { width: '100%', maxHeight: '68vh', background: 'transparent' } : { width: 260, background: 'rgba(28,18,10,0.82)', borderLeft: '1px solid rgba(255,255,255,0.08)' }}
+      className={minimal ? 'tin-floating' : mobile ? 'flex flex-col overflow-y-auto hide-scrollbar py-4 px-4 gap-4' : 'tin-rail flex flex-col h-full overflow-y-auto hide-scrollbar py-5 px-4 gap-4'}
+      style={minimal ? undefined : mobile ? { width: '100%', maxHeight: '68vh', background: 'transparent' } : { width: 260, background: 'rgba(28,18,10,0.82)', borderLeft: '1px solid rgba(255,255,255,0.08)' }}
     >
       {/* Tin box — the object itself is the control. */}
       <div className={`tin-object ${isOpen ? 'is-open' : 'is-closed'}`}>
@@ -173,6 +174,7 @@ export default function TinBox({
         </div>
       </div>
 
+      {!minimal && <>
       {/* Page navigation */}
       <div className="flex flex-col gap-2">
         <div className="text-xs uppercase tracking-wide" style={{ color: 'rgba(255,255,255,0.3)', fontSize: 9 }}>หน้า</div>
@@ -310,6 +312,7 @@ export default function TinBox({
           ))}
         </div>
       )}
+      </>}
     </div>
   );
 }

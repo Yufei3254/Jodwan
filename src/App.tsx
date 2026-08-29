@@ -1,5 +1,4 @@
 import { useState, useCallback } from 'react';
-import Sidebar from './Sidebar';
 import BookSpread from './BookSpread';
 import ToolDrawer from './ToolDrawer';
 import CalendarWidget from './CalendarWidget';
@@ -49,7 +48,7 @@ export default function App() {
   const [currentSpreadIdx, setCurrentSpreadIdx] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ToolTab>('stickers');
 
   const [postitColor, setPostitColor] = useState('#FFEAA0');
@@ -209,6 +208,11 @@ export default function App() {
         initialDrawLeft={spread.drawLeft}
         initialDrawRight={spread.drawRight}
       />
+      <nav className="desk-page-nav hidden md:flex" aria-label="Page navigation">
+        <button onClick={() => handleSpreadChange(Math.max(0, currentSpreadIdx - 1))} disabled={currentSpreadIdx === 0} aria-label="Previous page">‹</button>
+        <span>{currentSpreadIdx + 1} / {spreads.length}</span>
+        <button onClick={() => currentSpreadIdx < spreads.length - 1 ? handleSpreadChange(currentSpreadIdx + 1) : handleAddSpread()} aria-label="Next page">{currentSpreadIdx < spreads.length - 1 ? '›' : '+'}</button>
+      </nav>
     </div>
   );
 
@@ -234,19 +238,9 @@ export default function App() {
     <div className="flex flex-col h-full jodwan-app" style={{ background: '#241910' }}>
 
       {/* ── Desktop ── */}
-      <div className="hidden md:flex flex-1 min-h-0 desktop-workspace">
-        <Sidebar
-          pageColor={spread.pageColor}
-          recentColors={recentColors}
-          onColorChange={handleColorChange}
-          selectedDate={selectedDate}
-          onDateChange={handleDateChange}
-          journalDates={journalDates}
-          bgImage={spread.bgImage}
-          onBgImageChange={v => updateSpread('bgImage', v)}
-        />
-
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+      <div className="hidden md:flex flex-1 min-h-0 desktop-workspace scrapbook-desk">
+        <div className="desk-wordmark">JOD WAN <i>little memories</i></div>
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 desk-book-column">
           {BookArea}
           <ToolDrawer
             open={drawerOpen}
@@ -257,7 +251,7 @@ export default function App() {
           />
         </div>
 
-        {/* Tin box panel */}
+        {/* Tin box lives on the desk, rather than in a fixed editor sidebar. */}
         <TinBox
           currentSpread={currentSpreadIdx}
           totalSpreads={spreads.length}
@@ -270,6 +264,7 @@ export default function App() {
           onAddElement={addElement}
           pageStyle={spread.pageStyle}
           onPageStyleChange={s => updateSpread('pageStyle', s as PageStyle)}
+          minimal
         />
       </div>
 
