@@ -341,22 +341,29 @@ export default function ScrapbookPage({
 
   const renderItem = (el: PlacedItem) => {
     const isSelected = selectedId === el.id;
+    const isBeingMoved = isDraggingEl && isSelected;
     const isEditing = editingId === el.id;
     const fontFamily = FONT_FAMILIES[el.font || 'Mali'] || "'Mali', cursive";
 
     return (
       <div
         key={el.id}
+        className="anim-spring"
         style={{
           position: 'absolute', left: `${el.x * 100}%`, top: `${el.y * 100}%`,
           width: el.width,
-          transform: `rotate(${el.rotation}deg)`,
+          transform: `rotate(${el.rotation}deg) scale(${isBeingMoved ? 1.07 : 1})`,
           transformOrigin: 'center center',
-          cursor: isEditing ? 'text' : drawMode ? 'default' : 'grab',
+          cursor: isEditing ? 'text' : drawMode ? 'default' : isBeingMoved ? 'grabbing' : 'grab',
           userSelect: 'none',
           zIndex: isSelected ? 10 : 2,
-          filter: isSelected ? 'drop-shadow(0 8px 22px rgba(0,0,0,0.32))' : 'drop-shadow(0 2px 6px rgba(0,0,0,0.14))',
-          transition: 'filter 0.12s',
+          filter: isBeingMoved
+            ? 'drop-shadow(0 14px 26px rgba(0,0,0,0.4))'
+            : isSelected ? 'drop-shadow(0 8px 22px rgba(0,0,0,0.32))' : 'drop-shadow(0 2px 6px rgba(0,0,0,0.14))',
+          // No transition while actively dragging (must track the pointer with zero
+          // lag) — everything else (picking up, settling back down, deselecting)
+          // eases so it reads as a physical action instead of a teleport.
+          transition: isBeingMoved ? 'filter 0.12s' : 'filter 0.12s, transform 0.18s cubic-bezier(0.34,1.56,0.64,1), left 0.18s cubic-bezier(0.34,1.56,0.64,1), top 0.18s cubic-bezier(0.34,1.56,0.64,1)',
           touchAction: 'none',
         }}
         onPointerDown={e => { if (!isEditing && !drawMode) startDrag(e, el, 'move'); }}
@@ -435,34 +442,40 @@ export default function ScrapbookPage({
 
   return (
     <div className="flex flex-col items-center" style={{ width: '100%' }}>
-      {/* The page itself — a real object: paper edge, layered shadow, slight depth */}
-      <div
-        ref={pageRef}
-        className="paper-noise relative w-full"
-        style={{
-          aspectRatio: '4 / 3',
-          maxHeight: '100%',
-          background: pageColor,
-          borderRadius: 6,
-          boxShadow: `
-            0 1px 0 rgba(255,255,255,0.4) inset,
-            0 22px 50px rgba(30,18,8,0.45),
-            0 3px 10px rgba(30,18,8,0.25),
-            0 0 0 1px rgba(30,18,8,0.08)
-          `,
-          cursor: drawMode ? 'crosshair' : 'default',
-          touchAction: drawMode ? 'none' : 'auto',
-          overflow: 'hidden',
-        }}
-        onPointerDown={e => { if (drawMode) handleDrawStart(e); else onSelect(null); }}
-        onPointerMove={handleDrawMove}
-        onPointerUp={handleDrawEnd}
-        onPointerLeave={handleDrawEnd}
-      >
-        {/* Stacked paper edge behind, for depth */}
-        <div className="absolute pointer-events-none" style={{ inset: '3px -4px -4px 3px', background: 'rgba(0,0,0,0.05)', borderRadius: 6, zIndex: -1 }} />
+      {/* Outer wrapper is deliberately NOT clipped, so the stacked-page layers
+          behind can actually peek out — nesting them inside the page itself
+          (which needs overflow:hidden for its own canvas/pattern) silently
+          clipped them away entirely before. */}
+      <div className="relative w-full">
+        <div className="absolute rounded-md" style={{ inset: '9px -7px -7px 9px', background: '#EAE0D0', boxShadow: '0 14px 28px rgba(20,12,6,0.35)', transform: 'rotate(-0.8deg)', zIndex: 0 }} />
+        <div className="absolute rounded-md" style={{ inset: '5px -4px -4px 5px', background: '#F2EADE', boxShadow: '0 10px 20px rgba(20,12,6,0.3)', transform: 'rotate(0.5deg)', zIndex: 1 }} />
 
-        <PagePattern style={pageStyle} ink={textColor} idSuffix={pageId} />
+        {/* The page itself — a real object: paper edge, layered shadow, slight depth */}
+        <div
+          ref={pageRef}
+          className="paper-noise anim-page-enter relative w-full"
+          style={{
+            aspectRatio: '4 / 3',
+            maxHeight: '100%',
+            background: pageColor,
+            borderRadius: 6,
+            zIndex: 2,
+            boxShadow: `
+              0 1px 0 rgba(255,255,255,0.4) inset,
+              0 22px 50px rgba(30,18,8,0.45),
+              0 3px 10px rgba(30,18,8,0.25),
+              0 0 0 1px rgba(30,18,8,0.08)
+            `,
+            cursor: drawMode ? 'crosshair' : 'default',
+            touchAction: drawMode ? 'none' : 'auto',
+            overflow: 'hidden',
+          }}
+          onPointerDown={e => { if (drawMode) handleDrawStart(e); else onSelect(null); }}
+          onPointerMove={handleDrawMove}
+          onPointerUp={handleDrawEnd}
+          onPointerLeave={handleDrawEnd}
+        >
+          <PagePattern style={pageStyle} ink={textColor} idSuffix={pageId} />
         <canvas ref={canvasRef} className="absolute inset-0"
           style={{ width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}
           width={1000} height={750} />
@@ -495,6 +508,7 @@ export default function ScrapbookPage({
             <span style={{ fontSize: 20, opacity: edgeActive === 'next' ? 1 : 0.5, transform: edgeActive === 'next' ? 'scale(1.3)' : 'scale(1)', transition: 'all 0.15s' }}>›</span>
           </div>
         )}
+        </div>
       </div>
 
       {/* Trash — persistent, subtle until relevant */}

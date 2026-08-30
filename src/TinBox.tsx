@@ -84,7 +84,7 @@ function adjustColor(hex: string, amount: number): string {
 }
 
 interface DragTin { id: string; startX: number; startY: number; origX: number; origY: number; }
-interface DragAsset { asset: TinAsset; startX: number; startY: number; moved: boolean; extra?: { bgColor?: string; font?: string } }
+interface DragAsset { asset: TinAsset; startX: number; startY: number; lastX: number; moved: boolean; extra?: { bgColor?: string; font?: string } }
 
 type Tab = 'stickers' | 'notes' | 'music' | 'decorate';
 
@@ -103,7 +103,7 @@ export default function TinBox({
   const [isOpen, setIsOpen] = useState(false);
   const [lidAngle, setLidAngle] = useState(0);
   const [tab, setTab] = useState<Tab>('stickers');
-  const [dragPreview, setDragPreview] = useState<{ x: number; y: number; label: string } | null>(null);
+  const [dragPreview, setDragPreview] = useState<{ x: number; y: number; label: string; wobble: number } | null>(null);
 
   const [ytInput, setYtInput] = useState('');
   const [ytError, setYtError] = useState('');
@@ -155,7 +155,12 @@ export default function TinBox({
       const d = dragAssetRef.current;
       if (!d) return;
       if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 6) d.moved = true;
-      if (d.moved) setDragPreview({ x: e.clientX, y: e.clientY, label: d.asset.emoji || d.asset.label });
+      if (d.moved) {
+        const vx = e.clientX - d.lastX;
+        d.lastX = e.clientX;
+        const wobble = Math.max(-18, Math.min(18, vx * 1.4));
+        setDragPreview({ x: e.clientX, y: e.clientY, label: d.asset.emoji || d.asset.label, wobble });
+      }
     };
     const onUp = (e: PointerEvent) => {
       const d = dragAssetRef.current;
@@ -173,7 +178,7 @@ export default function TinBox({
 
   const startAssetDrag = (e: React.PointerEvent, asset: TinAsset, extra?: { bgColor?: string; font?: string }) => {
     e.stopPropagation();
-    dragAssetRef.current = { asset, startX: e.clientX, startY: e.clientY, moved: false, extra };
+    dragAssetRef.current = { asset, startX: e.clientX, startY: e.clientY, lastX: e.clientX, moved: false, extra };
   };
 
   const addStickerToTin = useCallback((emoji: string) => {
@@ -284,16 +289,19 @@ export default function TinBox({
       {(isOpen || lidAngle > 0.02) && (
         <div
           onClick={e => e.stopPropagation()}
-          className="w-full rounded-xl overflow-hidden mt-2"
+          className="w-full rounded-xl overflow-hidden mt-2 relative"
           style={{
             background: '#241A10',
-            boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
+            boxShadow: '0 12px 30px rgba(0,0,0,0.5), inset 0 14px 22px -10px rgba(0,0,0,0.65)',
             opacity: lidAngle,
             transform: `translateY(${(1 - lidAngle) * -8}px) scale(${0.96 + lidAngle * 0.04})`,
             maxHeight: 340,
             overflowY: 'auto',
           }}
         >
+          {/* Underside-of-lid shadow strip — reinforces that you're looking down into an open box */}
+          <div className="absolute top-0 left-0 right-0 pointer-events-none" style={{ height: 16, background: 'linear-gradient(to bottom, rgba(0,0,0,0.5), transparent)', zIndex: 5 }} />
+
           <div className="flex" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
             {TABS.map(t => (
               <button key={t.key} onClick={() => setTab(t.key)}
@@ -451,10 +459,15 @@ export default function TinBox({
         </div>
       )}
 
-      {/* Floating drag preview */}
+      {/* Floating drag preview — a slight wobble while it follows the cursor, like it's actually being carried */}
       {dragPreview && (
         <div className="fixed pointer-events-none z-50 flex items-center justify-center"
-          style={{ left: dragPreview.x - 22, top: dragPreview.y - 22, width: 44, height: 44, fontSize: 26, filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.4))', transform: 'scale(1.1)' }}>
+          style={{
+            left: dragPreview.x - 24, top: dragPreview.y - 24, width: 48, height: 48, fontSize: 28,
+            filter: 'drop-shadow(0 10px 18px rgba(0,0,0,0.45))',
+            transform: `scale(1.15) rotate(${dragPreview.wobble}deg)`,
+            transition: 'transform 0.08s ease-out',
+          }}>
           {dragPreview.label.length <= 2 ? dragPreview.label : '📌'}
         </div>
       )}
