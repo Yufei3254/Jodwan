@@ -1,39 +1,40 @@
-import { useState, useCallback } from 'react';
-import BookSpread from './BookSpread';
-import ToolDrawer from './ToolDrawer';
+import { useState, useCallback, useRef, useEffect, ComponentProps } from 'react';
+import ScrapbookPage from './ScrapbookPage';
+import TinBox from './TinBox';
 import CalendarWidget from './CalendarWidget';
 import PaywallModal from './PaywallModal';
-import TinBox from './TinBox';
-import { JournalElement, NowPlayingInfo, Spread, TinSticker, TinAsset, PageStyle } from './types';
+import ColorWheel from './ColorWheel';
+import { PlacedItem, NowPlayingInfo, Page, TinSticker, PageStyle, TinAsset } from './types';
 
 const FREE_PAGES_PER_DAY = 1;
+const DEFAULT_ITEM_SIZE: Record<string, { w: number; h: number }> = {
+  sticker: { w: 56, h: 56 },
+  postit: { w: 140, h: 100 },
+  nowplaying: { w: 240, h: 160 },
+};
 
 function toISO(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const makeSpread = (id: string, pageColor = '#FFFDF8', pageStyle: PageStyle = 'lined', dateKey?: string): Spread => ({
-  id, pageColor, pageStyle, elements: [], drawLeft: '', drawRight: '', dateKey,
+const makePage = (id: string, pageColor = '#FFFDF8', pageStyle: PageStyle = 'lined', dateKey?: string): Page => ({
+  id, pageColor, pageStyle, dateKey,
 });
 
-const INITIAL_SPREADS: Spread[] = [
-  {
-    ...makeSpread('s1', '#FFFDF8', 'lined', '2026-08-27'),
-    elements: [
-      { id: 'd1', type: 'sticker', page: 'left',  x: 18,  y: 22,  width: 52, height: 52, rotation: -12, content: '🌸' },
-      { id: 'd2', type: 'sticker', page: 'left',  x: 200, y: 14,  width: 44, height: 44, rotation: 8,   content: '⭐' },
-      { id: 'd3', type: 'sticker', page: 'left',  x: 100, y: 140, width: 38, height: 38, rotation: -5,  content: '🦋' },
-      { id: 'd4', type: 'sticker', page: 'right', x: 30,  y: 50,  width: 48, height: 48, rotation: 14,  content: '💕' },
-      { id: 'd5', type: 'sticker', page: 'right', x: 190, y: 200, width: 42, height: 42, rotation: -8,  content: '🌙' },
-      { id: 'd6', type: 'sticker', page: 'right', x: 80,  y: 20,  width: 36, height: 36, rotation: 6,   content: '✨' },
-      { id: 'd7', type: 'postit', page: 'left',  x: 60, y: 80, width: 140, height: 100, rotation: -3,
-        content: 'วันนี้อากาศดีมาก\nไปกินข้าวกับเพื่อน\nแล้วก็ซื้อดอกไม้ด้วย 🌷', font: 'Mali', bgColor: '#FFEAA0' },
-      { id: 'd8', type: 'postit', page: 'right', x: 90, y: 100, width: 130, height: 90, rotation: 5,
-        content: 'อย่าลืม!\n• ทำการบ้าน\n• โทรหาคุณแม่\n• ซื้อนมสด', font: 'Itim', bgColor: '#C0E8FF' },
-    ],
-  },
-  makeSpread('s2', '#FFF4F8', 'dotted', '2026-08-22'),
-  makeSpread('s3', '#F4FFF8', 'grid', '2026-08-10'),
+const INITIAL_PAGES: Page[] = [
+  makePage('p1', '#FFFDF8', 'lined', '2026-08-27'),
+  makePage('p2', '#FFF4F8', 'dotted', '2026-08-22'),
+  makePage('p3', '#F4FFF8', 'grid', '2026-08-10'),
+];
+
+const INITIAL_ITEMS: PlacedItem[] = [
+  { id: 'd1', type: 'sticker', pageId: 'p1', x: 0.048, y: 0.055, width: 50, height: 50, rotation: -12, content: '🌸' },
+  { id: 'd2', type: 'sticker', pageId: 'p1', x: 0.351, y: 0.038, width: 40, height: 40, rotation: 8, content: '⭐' },
+  { id: 'd3', type: 'sticker', pageId: 'p1', x: 0.686, y: 0.085, width: 38, height: 38, rotation: -8, content: '🌙' },
+  { id: 'd4', type: 'postit', pageId: 'p1', x: 0.096, y: 0.213, width: 150, height: 100, rotation: -3,
+    content: 'วันนี้อากาศดีมาก\nไปกินข้าวกับเพื่อน\nแล้วก็ซื้อดอกไม้ด้วย 🌷', font: 'Mali', bgColor: '#FFEAA0' },
+  { id: 'd5', type: 'postit', pageId: 'p1', x: 0.526, y: 0.34, width: 140, height: 90, rotation: 5,
+    content: 'อย่าลืม!\n• ทำการบ้าน\n• โทรหาคุณแม่', font: 'Itim', bgColor: '#C0E8FF' },
 ];
 
 const INITIAL_TIN_STICKERS: TinSticker[] = [
@@ -41,354 +42,333 @@ const INITIAL_TIN_STICKERS: TinSticker[] = [
   { id: 't2', emoji: '⭐', x: 65, y: 40, rotation: 8, scale: 0.85 },
 ];
 
-type ToolTab = 'stickers' | 'postit' | 'music' | 'background';
-
 export default function App() {
-  const [spreads, setSpreads] = useState<Spread[]>(INITIAL_SPREADS);
-  const [currentSpreadIdx, setCurrentSpreadIdx] = useState(0);
+  const [pages, setPages] = useState<Page[]>(INITIAL_PAGES);
+  const [placedItems, setPlacedItems] = useState<PlacedItem[]>(INITIAL_ITEMS);
+  const [currentPageIdx, setCurrentPageIdx] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<ToolTab>('stickers');
 
   const [postitColor, setPostitColor] = useState('#FFEAA0');
   const [postitFont, setPostitFont] = useState('Mali');
-
   const [nowPlaying, setNowPlaying] = useState<NowPlayingInfo | null>(null);
   const [drawMode, setDrawMode] = useState(false);
 
-  const [recentColors, setRecentColors] = useState<string[]>([
-    '#FFFDF8', '#FFE8D6', '#EDE0FF', '#DFF0E4', '#D9EEFF',
-  ]);
-  const [selectedDate, setSelectedDate] = useState(new Date('2026-08-27'));
-
   const [tinColor, setTinColor] = useState('#6B9E8C');
   const [tinStickers, setTinStickers] = useState<TinSticker[]>(INITIAL_TIN_STICKERS);
-  const [tinAssets, setTinAssets] = useState<TinAsset[]>([]);
 
-  const [mobileSheet, setMobileSheet] = useState(false);
-  const [mobileCalOpen, setMobileCalOpen] = useState(false);
-  const [mobileTinOpen, setMobileTinOpen] = useState(false);
+  // Desk background — a global layer, deliberately separate from any page's own paper color/art.
+  const [deskColor, setDeskColor] = useState('#3D2E1F');
+  const [deskImage, setDeskImage] = useState<string | undefined>(undefined);
+  const [deskRecentColors, setDeskRecentColors] = useState<string[]>(['#3D2E1F', '#2A3B32', '#3A2F44', '#4A3324']);
+
+  const [selectedDate, setSelectedDate] = useState(new Date('2026-08-27'));
   const [showPaywall, setShowPaywall] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [showDeskSettings, setShowDeskSettings] = useState(false);
 
-  const spread = spreads[currentSpreadIdx] ?? spreads[0];
-  const journalDates = spreads.map(s => s.dateKey).filter((d): d is string => !!d);
+  const pageAreaRef = useRef<HTMLDivElement>(null);
 
-  // Spread updater
-  const updateSpread = useCallback(<K extends keyof Spread>(key: K, value: Spread[K]) => {
-    setSpreads(prev => prev.map((s, i) => i === currentSpreadIdx ? { ...s, [key]: value } : s));
-  }, [currentSpreadIdx]);
+  const page = pages[currentPageIdx] ?? pages[0];
+  const pageItems = placedItems.filter(it => it.pageId === page.id);
+  const journalDates = pages.map(p => p.dateKey).filter((d): d is string => !!d);
 
-  const handleColorChange = useCallback((color: string) => {
-    updateSpread('pageColor', color);
-    setRecentColors(prev => [color, ...prev.filter(c => c !== color)].slice(0, 6));
-  }, [updateSpread]);
+  const updatePage = useCallback(<K extends keyof Page>(key: K, value: Page[K]) => {
+    setPages(prev => prev.map(p => p.id === page.id ? { ...p, [key]: value } : p));
+  }, [page.id]);
 
-  const addElement = useCallback((el: Omit<JournalElement, 'id'>) => {
+  const handleColorChange = useCallback((color: string) => updatePage('pageColor', color), [updatePage]);
+
+  const addItemToPage = useCallback((pageId: string, item: Omit<PlacedItem, 'id' | 'pageId'>) => {
     const id = Math.random().toString(36).slice(2, 10);
-    setSpreads(prev => prev.map((s, i) =>
-      i === currentSpreadIdx ? { ...s, elements: [...s.elements, { ...el, id }] } : s
-    ));
+    setPlacedItems(prev => [...prev, { ...item, id, pageId }]);
     setSelectedId(id);
     return id;
-  }, [currentSpreadIdx]);
+  }, []);
 
-  const updateElement = useCallback((id: string, updates: Partial<JournalElement>) => {
-    setSpreads(prev => prev.map((s, i) =>
-      i === currentSpreadIdx
-        ? { ...s, elements: s.elements.map(el => el.id === id ? { ...el, ...updates } : el) }
-        : s
-    ));
-  }, [currentSpreadIdx]);
+  const updateItem = useCallback((id: string, updates: Partial<PlacedItem>) => {
+    setPlacedItems(prev => prev.map(it => it.id === id ? { ...it, ...updates } : it));
+  }, []);
 
-  const deleteElement = useCallback((id: string) => {
-    setSpreads(prev => prev.map((s, i) =>
-      i === currentSpreadIdx ? { ...s, elements: s.elements.filter(el => el.id !== id) } : s
-    ));
+  const deleteItem = useCallback((id: string) => {
+    setPlacedItems(prev => prev.filter(it => it.id !== id));
     setSelectedId(null);
-  }, [currentSpreadIdx]);
+  }, []);
 
-  // There should only ever be one "now playing" card per spread. Adding a new
-  // link updates that card in place instead of stacking a second one that
-  // would just mirror the same global nowPlaying state.
-  const existingNowPlayingId = spread.elements.find(el => el.type === 'nowplaying')?.id ?? null;
+  // Only one "now playing" card per page — adding a new link updates the
+  // existing card instead of stacking a duplicate that would mirror the same
+  // playback state.
+  const existingNowPlayingId = pageItems.find(it => it.type === 'nowplaying')?.id ?? null;
+
+  // Keep the visible now-playing card in sync when switching pages: pull in
+  // this page's card if it has one, or hide the card if it doesn't.
+  useEffect(() => {
+    const item = pageItems.find(it => it.type === 'nowplaying');
+    if (item) {
+      if (!nowPlaying || nowPlaying.ytId !== item.content) {
+        setNowPlaying({ ytId: item.content, title: nowPlaying?.ytId === item.content ? nowPlaying.title : '♪ เพลงที่บันทึกไว้' });
+      }
+    } else if (nowPlaying) {
+      setNowPlaying(null);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page.id]);
 
   const handleAddMusic = useCallback((ytId: string, rawInput: string) => {
-    const title = `♪ ${rawInput.slice(0, 30)}...`;
+    const title = '♪ กำลังโหลดชื่อเพลง...';
     if (existingNowPlayingId) {
-      updateElement(existingNowPlayingId, { content: ytId });
-      setNowPlaying(prev => ({ ytId, title, isPlaying: false, progress: 0, volume: prev?.volume ?? 0.7 }));
+      updateItem(existingNowPlayingId, { content: ytId });
+      setNowPlaying({ ytId, title });
     } else {
-      addElement({ type: 'nowplaying', x: 20, y: 20, width: 240, height: 160, rotation: 0, content: ytId, page: 'right' });
-      setNowPlaying({ ytId, title, isPlaying: false, progress: 0, volume: 0.7 });
+      addItemToPage(page.id, { type: 'nowplaying', x: 0.06, y: 0.06, width: 240, height: 160, rotation: 0, content: ytId });
+      setNowPlaying({ ytId, title });
     }
-  }, [existingNowPlayingId, addElement, updateElement]);
+  }, [existingNowPlayingId, addItemToPage, updateItem, page.id]);
 
   const handleRemoveMusic = useCallback(() => {
-    if (existingNowPlayingId) deleteElement(existingNowPlayingId);
+    if (existingNowPlayingId) deleteItem(existingNowPlayingId);
     setNowPlaying(null);
-  }, [existingNowPlayingId, deleteElement]);
+  }, [existingNowPlayingId, deleteItem]);
 
-  // Calendar <-> spread linking + quota.
-  // Tapping a day that already has a page just navigates there — free, no quota
-  // spent. Tapping an empty day creates its first page (that's the 1 free
-  // page/day). Only explicitly adding an *extra* page for a day that already
-  // has one (via the tin box "+") checks the quota and can trigger the paywall.
-  const countSpreadsForDate = useCallback(
-    (key: string) => spreads.filter(s => s.dateKey === key).length,
-    [spreads],
-  );
+  // Calendar <-> page linking + quota. Tapping a day with a page already just
+  // navigates there for free. Tapping an empty day creates its first page
+  // (the 1 free page/day). An *extra* page for a day that already has one
+  // goes through the paywall.
+  const countPagesForDate = useCallback((key: string) => pages.filter(p => p.dateKey === key).length, [pages]);
 
   const handleDateChange = useCallback((d: Date) => {
     const key = toISO(d);
-    const existingIdx = spreads.findIndex(s => s.dateKey === key);
+    const existingIdx = pages.findIndex(p => p.dateKey === key);
     if (existingIdx >= 0) {
-      setCurrentSpreadIdx(existingIdx);
+      setCurrentPageIdx(existingIdx);
       setSelectedId(null);
       setSelectedDate(d);
       return;
     }
-    // First page for this day — always allowed, this is the free daily page.
-    const id = `s${Date.now()}`;
-    const newSpread = makeSpread(id, '#FFFDF8', 'lined', key);
-    setSpreads(prev => {
-      const next = [...prev, newSpread];
-      setCurrentSpreadIdx(next.length - 1);
+    const id = `p${Date.now()}`;
+    const newPage = makePage(id, '#FFFDF8', 'lined', key);
+    setPages(prev => {
+      const next = [...prev, newPage];
+      setCurrentPageIdx(next.length - 1);
       return next;
     });
     setSelectedId(null);
     setSelectedDate(d);
-  }, [spreads]);
+  }, [pages]);
 
-  const handleSaveDrawing = useCallback((left: string, right: string) => {
-    setSpreads(prev => prev.map((s, i) =>
-      i === currentSpreadIdx ? { ...s, drawLeft: left, drawRight: right } : s
-    ));
-  }, [currentSpreadIdx]);
-
-  const handleAddSpread = useCallback(() => {
+  const handleAddPage = useCallback(() => {
     const key = toISO(selectedDate);
-    if (countSpreadsForDate(key) >= FREE_PAGES_PER_DAY) {
-      setShowPaywall(true);
-      return;
-    }
-    const id = `s${Date.now()}`;
-    const newSpread = makeSpread(id, '#FFFDF8', 'lined', key);
-    setSpreads(prev => [...prev, newSpread]);
-    setCurrentSpreadIdx(prev => prev + 1);
+    if (countPagesForDate(key) >= FREE_PAGES_PER_DAY) { setShowPaywall(true); return; }
+    const id = `p${Date.now()}`;
+    setPages(prev => [...prev, makePage(id, '#FFFDF8', 'lined', key)]);
+    setCurrentPageIdx(prev => prev + 1);
     setSelectedId(null);
-  }, [selectedDate, countSpreadsForDate]);
+  }, [selectedDate, countPagesForDate]);
 
-  const handleSpreadChange = useCallback((n: number) => {
-    setCurrentSpreadIdx(n);
-    setSelectedId(null);
+  const goToPage = useCallback((idx: number) => { setCurrentPageIdx(idx); setSelectedId(null); }, []);
+
+  // Item dragged to the page edge -> moves to the previous/next page (created
+  // on demand if it doesn't exist yet), landing near the opposite edge.
+  const handleMoveToAdjacentPage = useCallback((id: string, direction: 'prev' | 'next', dropYFrac: number) => {
+    if (direction === 'prev' && currentPageIdx === 0) return;
+    setPages(prevPages => {
+      let targetIdx = currentPageIdx + (direction === 'next' ? 1 : -1);
+      let nextPages = prevPages;
+      if (direction === 'next' && targetIdx >= prevPages.length) {
+        nextPages = [...prevPages, makePage(`p${Date.now()}`, '#FFFDF8', 'lined')];
+        targetIdx = nextPages.length - 1;
+      }
+      const targetId = nextPages[targetIdx].id;
+      setPlacedItems(prevItems => prevItems.map(it =>
+        it.id === id ? { ...it, pageId: targetId, x: direction === 'next' ? 0.04 : 0.86, y: dropYFrac } : it
+      ));
+      setCurrentPageIdx(targetIdx);
+      return nextPages;
+    });
+  }, [currentPageIdx]);
+
+  const handleSaveDrawing = useCallback((pid: string, dataUrl: string) => {
+    setPages(prev => prev.map(p => p.id === pid ? { ...p, drawing: dataUrl } : p));
   }, []);
 
-  const BookArea = (
-    <div
-      className="book-workspace flex-1 flex flex-col items-center justify-center min-h-0 relative"
-      onClick={() => setSelectedId(null)}
-      style={spread.bgImage ? { backgroundImage: `url(${spread.bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-    >
-      <BookSpread
-        pageColor={spread.pageColor}
-        bgImage={spread.bgImage}
-        pageStyle={spread.pageStyle}
-        elements={spread.elements}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        onUpdate={updateElement}
-        onDelete={deleteElement}
-        onAddElement={addElement}
-        nowPlaying={nowPlaying}
-        onPlayingChange={setNowPlaying}
-        drawMode={drawMode}
-        onDrawModeChange={setDrawMode}
-        spreadId={spread.id}
-        onSaveDrawing={handleSaveDrawing}
-        initialDrawLeft={spread.drawLeft}
-        initialDrawRight={spread.drawRight}
-      />
-      <nav className="desk-page-nav hidden md:flex" aria-label="Page navigation">
-        <button onClick={() => handleSpreadChange(Math.max(0, currentSpreadIdx - 1))} disabled={currentSpreadIdx === 0} aria-label="Previous page">‹</button>
-        <span>{currentSpreadIdx + 1} / {spreads.length}</span>
-        <button onClick={() => currentSpreadIdx < spreads.length - 1 ? handleSpreadChange(currentSpreadIdx + 1) : handleAddSpread()} aria-label="Next page">{currentSpreadIdx < spreads.length - 1 ? '›' : '+'}</button>
-      </nav>
-    </div>
-  );
+  // Place a Tin Box asset onto the current page — either dead center (click)
+  // or at a specific dropped screen point (drag out), hit-tested against the
+  // visible page area so a drop that misses the paper is simply ignored.
+  const placeAssetAtCenter = useCallback((asset: TinAsset, extra?: { bgColor?: string; font?: string }) => {
+    const size = DEFAULT_ITEM_SIZE[asset.type] ?? { w: 56, h: 56 };
+    const rect = pageAreaRef.current?.getBoundingClientRect();
+    const xFrac = rect ? 0.5 - (size.w / 2) / rect.width : 0.4;
+    const yFrac = rect ? 0.5 - (size.h / 2) / rect.height : 0.4;
+    addItemToPage(page.id, {
+      type: asset.type, x: xFrac, y: yFrac, width: size.w, height: size.h,
+      rotation: (Math.random() - 0.5) * 10,
+      content: asset.emoji || '', imageSrc: asset.imageSrc,
+      bgColor: extra?.bgColor, font: extra?.font,
+    });
+  }, [addItemToPage, page.id]);
 
-  const toolDrawerShared = {
-    postitColor, postitFont,
-    onPostitColorChange: setPostitColor,
-    onPostitFontChange: setPostitFont,
-    nowPlaying,
-    hasNowPlayingElement: !!existingNowPlayingId,
-    onAddMusic: handleAddMusic,
-    onRemoveMusic: handleRemoveMusic,
-    onAddElement: addElement,
-    drawMode,
-    onDrawModeChange: setDrawMode,
-    pageColor: spread.pageColor,
-    recentColors,
-    onColorChange: handleColorChange,
-    bgImage: spread.bgImage,
-    onBgImageChange: (v: string | undefined) => updateSpread('bgImage', v),
+  const dropAssetAtPoint = useCallback((asset: TinAsset, clientX: number, clientY: number, extra?: { bgColor?: string; font?: string }) => {
+    const rect = pageAreaRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const inside = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+    if (!inside) return; // dropped off the page — do nothing, item stays in the tin
+    const size = DEFAULT_ITEM_SIZE[asset.type] ?? { w: 56, h: 56 };
+    addItemToPage(page.id, {
+      type: asset.type,
+      x: (clientX - rect.left - size.w / 2) / rect.width,
+      y: (clientY - rect.top - size.h / 2) / rect.height,
+      width: size.w, height: size.h, rotation: (Math.random() - 0.5) * 10,
+      content: asset.emoji || '', imageSrc: asset.imageSrc,
+      bgColor: extra?.bgColor, font: extra?.font,
+    });
+  }, [addItemToPage, page.id]);
+
+  const handleDeskBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => { if (typeof ev.target?.result === 'string') setDeskImage(ev.target.result); };
+    reader.readAsDataURL(file);
   };
 
-  return (
-    <div className="flex flex-col h-full jodwan-app" style={{ background: '#241910' }}>
+  const desk_bgStyle = deskImage
+    ? { backgroundImage: `url(${deskImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : { background: `radial-gradient(ellipse at 50% 0%, ${deskColor}, #14100A 85%)` };
 
-      {/* ── Desktop ── */}
-      <div className="hidden md:flex flex-1 min-h-0 desktop-workspace scrapbook-desk">
-        <div className="desk-wordmark">JOD WAN <i>little memories</i></div>
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 desk-book-column">
-          {BookArea}
-          <ToolDrawer
-            open={drawerOpen}
-            onToggle={() => setDrawerOpen(v => !v)}
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            {...toolDrawerShared}
+  return (
+    <div className="flex flex-col h-full relative" style={desk_bgStyle}>
+      {/* Ambient desk texture, subtle — never fights readability or dragging */}
+      <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 30%, transparent 40%, rgba(0,0,0,0.35) 100%)' }} />
+
+      {/* Minimal top-corner controls — calendar + desk settings, not a dashboard */}
+      <div className="absolute top-3 right-3 flex gap-2 z-40">
+        <button onClick={() => { setShowDeskSettings(v => !v); setShowCalendar(false); }}
+          className="w-9 h-9 rounded-full flex items-center justify-center text-base backdrop-blur-sm"
+          style={{ background: 'rgba(0,0,0,0.35)', color: '#F0E4D4' }} title="โต๊ะ/พื้นหลัง">🖼</button>
+        <button onClick={() => { setShowCalendar(v => !v); setShowDeskSettings(false); }}
+          className="w-9 h-9 rounded-full flex items-center justify-center text-base backdrop-blur-sm"
+          style={{ background: 'rgba(0,0,0,0.35)', color: '#F0E4D4' }} title="ปฏิทิน">📅</button>
+      </div>
+
+      {showDeskSettings && (
+        <div className="absolute top-14 right-3 z-40 rounded-xl p-3 w-64" style={{ background: '#241A10', boxShadow: '0 12px 30px rgba(0,0,0,0.5)' }}>
+          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>พื้นหลังโต๊ะ</div>
+          {deskImage ? (
+            <div className="relative rounded-lg overflow-hidden mb-2" style={{ height: 60 }}>
+              <img src={deskImage} alt="" className="w-full h-full object-cover" />
+              <button onClick={() => setDeskImage(undefined)} className="absolute inset-0 flex items-center justify-center text-xs text-white" style={{ background: 'rgba(0,0,0,0.4)' }}>✕ ลบรูป</button>
+            </div>
+          ) : (
+            <label className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs mb-2 cursor-pointer" style={{ border: '1.5px dashed rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.5)' }}>
+              <span>🖼 อัปโหลดรูปโต๊ะ</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handleDeskBgUpload} />
+            </label>
+          )}
+          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', margin: '8px 0' }}>{deskImage ? 'สีทับพื้นหลัง' : 'สีโต๊ะ'}</div>
+          <ColorWheel value={deskColor} onChange={c => { setDeskColor(c); setDeskRecentColors(prev => [c, ...prev.filter(x => x !== c)].slice(0, 6)); }} recentColors={deskRecentColors} />
+        </div>
+      )}
+
+      {showCalendar && (
+        <div className="absolute top-14 right-3 z-40 rounded-xl p-3" style={{ background: '#F5EDE0', boxShadow: '0 12px 30px rgba(0,0,0,0.5)' }}>
+          <CalendarWidget selectedDate={selectedDate} onDateChange={d => { handleDateChange(d); setShowCalendar(false); }}
+            accentColor="#C9855A" journalDates={journalDates} />
+        </div>
+      )}
+
+      {/* The desk scene: scrapbook as the visual focus, Tin Box beside it as an object */}
+      <div className="flex-1 flex items-center justify-center gap-6 md:gap-10 px-4 md:px-10 py-8 min-h-0" onClick={() => setSelectedId(null)}>
+        <div ref={pageAreaRef} className="flex flex-col items-center justify-center min-h-0 w-[88vw] sm:w-[62vw]" style={{ maxWidth: 640 }} onClick={e => e.stopPropagation()}>
+          <ScrapbookPage
+            key={page.id}
+            pageId={page.id}
+            pageColor={page.pageColor}
+            pageStyle={page.pageStyle}
+            pageNumber={currentPageIdx + 1}
+            items={pageItems}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onUpdate={updateItem}
+            onDelete={deleteItem}
+            onMoveToAdjacentPage={handleMoveToAdjacentPage}
+            canGoPrev={currentPageIdx > 0}
+            canGoNext={true}
+            nowPlaying={nowPlaying}
+            drawMode={drawMode}
+            onDrawModeChange={setDrawMode}
+            onSaveDrawing={handleSaveDrawing}
+            initialDrawing={page.drawing}
           />
         </div>
 
-        {/* Tin box panel */}
-        <TinBox
-          currentSpread={currentSpreadIdx}
-          totalSpreads={spreads.length}
-          onSpreadChange={handleSpreadChange}
-          onAddSpread={handleAddSpread}
-          tinColor={tinColor}
-          onTinColorChange={setTinColor}
-          tinStickers={tinStickers}
-          onTinStickerUpdate={setTinStickers}
-          tinAssets={tinAssets}
-          onTinAssetsChange={setTinAssets}
-          onAddElement={addElement}
-          pageStyle={spread.pageStyle}
-          onPageStyleChange={s => updateSpread('pageStyle', s as PageStyle)}
-          minimal
-        />
+        <div className="hidden sm:flex flex-shrink-0" onClick={e => e.stopPropagation()}>
+          <TinBox
+            tinColor={tinColor} onTinColorChange={setTinColor}
+            tinStickers={tinStickers} onTinStickerUpdate={setTinStickers}
+            pageStyle={page.pageStyle} onPageStyleChange={s => updatePage('pageStyle', s as PageStyle)}
+            postitColor={postitColor} postitFont={postitFont}
+            onPostitColorChange={setPostitColor} onPostitFontChange={setPostitFont}
+            hasNowPlayingOnPage={!!existingNowPlayingId} nowPlayingTitle={nowPlaying?.title}
+            onAddMusic={handleAddMusic} onRemoveMusic={handleRemoveMusic}
+            onPlaceAsset={placeAssetAtCenter}
+            onDropAssetAt={dropAssetAtPoint}
+          />
+        </div>
       </div>
 
-      {/* ── Mobile ── */}
-      <div className="flex md:hidden flex-col h-full min-h-0">
-        <div className="flex items-center justify-between px-4 py-2.5 flex-shrink-0"
-          style={{ background: '#261D12', borderBottom: '1px solid #3C3020' }}>
-          <span style={{ fontFamily: "'Charmonman', cursive", color: '#F5E6C8', fontSize: 20, fontWeight: 700 }}>
-            จดหวาน
+      {/* Draw toggle — small, out of the way, doesn't compete with the tin box */}
+      <button onClick={() => setDrawMode(v => !v)}
+        className="absolute bottom-3 right-3 z-30 w-11 h-11 rounded-full flex items-center justify-center text-lg"
+        style={{ background: drawMode ? '#7A4A28' : 'rgba(0,0,0,0.4)', color: '#F5E6C8' }} title="วาด">✏️</button>
+
+      {/* Page navigation — minimal floating pill, doesn't cover the page */}
+      <div className="flex justify-center pb-4 flex-shrink-0 z-30 pointer-events-none">
+        <div className="flex items-center gap-3 px-4 py-1.5 rounded-full backdrop-blur-sm pointer-events-auto"
+          style={{ background: 'rgba(0,0,0,0.4)' }}>
+          <button onClick={() => goToPage(Math.max(0, currentPageIdx - 1))} disabled={currentPageIdx === 0}
+            className="w-7 h-7 rounded-full flex items-center justify-center text-sm"
+            style={{ color: currentPageIdx === 0 ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.85)' }}>‹</button>
+          <span style={{ fontFamily: "'Caveat', cursive", fontSize: 17, color: '#F5E6C8' }}>
+            {currentPageIdx + 1} / {pages.length}
           </span>
-          <div className="flex items-center gap-2">
-            <span style={{ fontFamily: "'Caveat', cursive", color: '#9C8070', fontSize: 13 }}>
-              {selectedDate.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}
-            </span>
-            <button className="px-3 py-1 rounded-full text-xs font-medium"
-              style={{ background: '#3C3020', color: '#C5A87A' }}
-              onClick={() => setMobileTinOpen(true)}
-              title="กล่องดีบุก / เปลี่ยนหน้า">
-              🥫
-            </button>
-            <button className="px-3 py-1 rounded-full text-xs font-medium"
-              style={{ background: '#3C3020', color: '#C5A87A' }}
-              onClick={() => setMobileCalOpen(true)}>
-              📅
-            </button>
-          </div>
-        </div>
-
-        {BookArea}
-
-        <div className="flex flex-shrink-0" style={{ background: '#261D12', borderTop: '1px solid #3C3020' }}>
-          {([
-            { tab: 'stickers',   icon: '🌸', label: 'สติ๊กเกอร์' },
-            { tab: 'postit',     icon: '📝', label: 'โน้ต' },
-            { tab: 'music',      icon: '🎵', label: 'เพลง' },
-            { tab: 'background', icon: '🖼', label: 'พื้นหลัง' },
-            { tab: 'draw',       icon: '✏️', label: 'วาด' },
-          ] as const).map(({ tab, icon, label }) => {
-            const active = tab === 'draw' ? drawMode : (activeTab === tab && mobileSheet);
-            return (
-              <button key={tab}
-                className="flex-1 py-3 flex flex-col items-center gap-0.5 transition-colors"
-                style={{ color: active ? '#F5D57C' : '#7A6A5A' }}
-                onClick={() => {
-                  if (tab === 'draw') { setDrawMode(v => !v); return; }
-                  setActiveTab(tab as ToolTab);
-                  setMobileSheet(true);
-                }}>
-                <span className="text-xl">{icon}</span>
-                <span className="text-xs">{label}</span>
-              </button>
-            );
-          })}
+          <button onClick={() => currentPageIdx < pages.length - 1 ? goToPage(currentPageIdx + 1) : handleAddPage()}
+            className="w-7 h-7 rounded-full flex items-center justify-center text-sm"
+            style={{ color: 'rgba(255,255,255,0.85)' }}>{currentPageIdx < pages.length - 1 ? '›' : '+'}</button>
         </div>
       </div>
 
-      {/* Mobile: tool bottom sheet */}
-      {mobileSheet && (
-        <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMobileSheet(false)}>
+      {/* Mobile: Tin Box as a floating object, bottom sheet when opened */}
+      <TinBoxMobile
+        tinColor={tinColor} onTinColorChange={setTinColor}
+        tinStickers={tinStickers} onTinStickerUpdate={setTinStickers}
+        pageStyle={page.pageStyle} onPageStyleChange={s => updatePage('pageStyle', s as PageStyle)}
+        postitColor={postitColor} postitFont={postitFont}
+        onPostitColorChange={setPostitColor} onPostitFontChange={setPostitFont}
+        hasNowPlayingOnPage={!!existingNowPlayingId} nowPlayingTitle={nowPlaying?.title}
+        onAddMusic={handleAddMusic} onRemoveMusic={handleRemoveMusic}
+        onPlaceAsset={placeAssetAtCenter} onDropAssetAt={dropAssetAtPoint}
+      />
+
+      {showPaywall && <PaywallModal onClose={() => setShowPaywall(false)} onPurchase={() => setShowPaywall(false)} />}
+    </div>
+  );
+}
+
+// On narrow screens the Tin Box moves to a floating round object bottom-left
+// (still click-to-toggle, no separate buttons) so it never squeezes the page.
+function TinBoxMobile(props: ComponentProps<typeof TinBox>) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="sm:hidden">
+      <button onClick={() => setOpen(true)}
+        className="fixed bottom-3 left-3 z-30 w-12 h-12 rounded-full flex items-center justify-center text-xl shadow-lg"
+        style={{ background: props.tinColor }}>🥫</button>
+      {open && (
+        <div className="fixed inset-0 z-40" onClick={() => setOpen(false)}>
           <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.45)' }} />
-          <div className="absolute bottom-0 left-0 right-0 rounded-t-2xl anim-sheet-up overflow-y-auto hide-scrollbar"
-            style={{ background: '#F5EDE0', maxHeight: '72vh' }}
-            onClick={e => e.stopPropagation()}>
-            <div className="flex justify-center pt-3 pb-0.5">
-              <div className="w-10 h-1 rounded-full" style={{ background: '#C4B09A' }} />
-            </div>
-            <ToolDrawer open onToggle={() => setMobileSheet(false)}
-              activeTab={activeTab} onTabChange={setActiveTab}
-              {...toolDrawerShared} />
+          <div className="absolute bottom-0 left-0 right-0 flex justify-center pb-6" onClick={e => e.stopPropagation()}>
+            <TinBox {...props} />
           </div>
         </div>
-      )}
-
-      {/* Mobile: calendar bottom sheet */}
-      {mobileCalOpen && (
-        <div className="fixed inset-0 z-50 md:hidden" onClick={() => setMobileCalOpen(false)}>
-          <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.45)' }} />
-          <div className="absolute bottom-0 left-0 right-0 rounded-t-2xl p-5 anim-sheet-up"
-            style={{ background: '#F5EDE0' }} onClick={e => e.stopPropagation()}>
-            <div className="flex justify-center mb-4">
-              <div className="w-10 h-1 rounded-full" style={{ background: '#C4B09A' }} />
-            </div>
-            <CalendarWidget selectedDate={selectedDate}
-              onDateChange={d => { handleDateChange(d); setMobileCalOpen(false); }}
-              accentColor="#C9855A" journalDates={journalDates} />
-          </div>
-        </div>
-      )}
-
-      {/* Mobile: tin box bottom sheet (page nav, page style, decorate) */}
-      {mobileTinOpen && (
-        <div className="fixed inset-0 z-50 md:hidden" onClick={() => setMobileTinOpen(false)}>
-          <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.45)' }} />
-          <div className="absolute bottom-0 left-0 right-0 rounded-t-2xl pb-4 anim-sheet-up overflow-y-auto hide-scrollbar"
-            style={{ background: '#1A1208', maxHeight: '80vh' }}
-            onClick={e => e.stopPropagation()}>
-            <div className="flex justify-center pt-3 pb-1">
-              <div className="w-10 h-1 rounded-full" style={{ background: 'rgba(255,255,255,0.2)' }} />
-            </div>
-            <TinBox
-              mobile
-              currentSpread={currentSpreadIdx}
-              totalSpreads={spreads.length}
-              onSpreadChange={n => { handleSpreadChange(n); }}
-              onAddSpread={handleAddSpread}
-              tinColor={tinColor}
-              onTinColorChange={setTinColor}
-              tinStickers={tinStickers}
-              onTinStickerUpdate={setTinStickers}
-              tinAssets={tinAssets}
-              onTinAssetsChange={setTinAssets}
-              onAddElement={addElement}
-              pageStyle={spread.pageStyle}
-              onPageStyleChange={s => updateSpread('pageStyle', s as PageStyle)}
-            />
-          </div>
-        </div>
-      )}
-
-      {showPaywall && (
-        <PaywallModal onClose={() => setShowPaywall(false)} onPurchase={() => setShowPaywall(false)} />
       )}
     </div>
   );
