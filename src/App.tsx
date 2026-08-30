@@ -105,7 +105,7 @@ export default function App() {
     const item = pageItems.find(it => it.type === 'nowplaying');
     if (item) {
       if (!nowPlaying || nowPlaying.ytId !== item.content) {
-        setNowPlaying(prev => ({ ytId: item.content, title: prev?.ytId === item.content ? prev.title : '♪ เพลงที่บันทึกไว้', isPlaying: false, progress: 0, volume: prev?.volume ?? 0.7 }));
+        setNowPlaying({ ytId: item.content, title: nowPlaying?.ytId === item.content ? nowPlaying.title : '♪ เพลงที่บันทึกไว้' });
       }
     } else if (nowPlaying) {
       setNowPlaying(null);
@@ -114,13 +114,13 @@ export default function App() {
   }, [page.id]);
 
   const handleAddMusic = useCallback((ytId: string, rawInput: string) => {
-    const title = `♪ ${rawInput.slice(0, 30)}...`;
+    const title = '♪ กำลังโหลดชื่อเพลง...';
     if (existingNowPlayingId) {
       updateItem(existingNowPlayingId, { content: ytId });
-      setNowPlaying(prev => ({ ytId, title, isPlaying: false, progress: 0, volume: prev?.volume ?? 0.7 }));
+      setNowPlaying({ ytId, title });
     } else {
-      addItemToPage(page.id, { type: 'nowplaying', x: 40, y: 40, width: 240, height: 160, rotation: 0, content: ytId });
-      setNowPlaying({ ytId, title, isPlaying: false, progress: 0, volume: 0.7 });
+      addItemToPage(page.id, { type: 'nowplaying', x: 0.06, y: 0.06, width: 240, height: 160, rotation: 0, content: ytId });
+      setNowPlaying({ ytId, title });
     }
   }, [existingNowPlayingId, addItemToPage, updateItem, page.id]);
 
@@ -186,7 +186,9 @@ export default function App() {
     });
   }, [currentPageIdx]);
 
-  const handleSaveDrawing = useCallback((dataUrl: string) => updatePage('drawing', dataUrl), [updatePage]);
+  const handleSaveDrawing = useCallback((pid: string, dataUrl: string) => {
+    setPages(prev => prev.map(p => p.id === pid ? { ...p, drawing: dataUrl } : p));
+  }, []);
 
   // Place a Tin Box asset onto the current page — either dead center (click)
   // or at a specific dropped screen point (drag out), hit-tested against the
@@ -290,7 +292,6 @@ export default function App() {
             canGoPrev={currentPageIdx > 0}
             canGoNext={true}
             nowPlaying={nowPlaying}
-            onPlayingChange={setNowPlaying}
             drawMode={drawMode}
             onDrawModeChange={setDrawMode}
             onSaveDrawing={handleSaveDrawing}
@@ -315,12 +316,12 @@ export default function App() {
 
       {/* Draw toggle — small, out of the way, doesn't compete with the tin box */}
       <button onClick={() => setDrawMode(v => !v)}
-        className="sm:hidden absolute bottom-3 right-3 z-30 w-11 h-11 rounded-full flex items-center justify-center text-lg"
-        style={{ background: drawMode ? '#7A4A28' : 'rgba(0,0,0,0.4)', color: '#F5E6C8' }}>✏️</button>
+        className="absolute bottom-3 right-3 z-30 w-11 h-11 rounded-full flex items-center justify-center text-lg"
+        style={{ background: drawMode ? '#7A4A28' : 'rgba(0,0,0,0.4)', color: '#F5E6C8' }} title="วาด">✏️</button>
 
       {/* Page navigation — minimal floating pill, doesn't cover the page */}
-      <div className="flex justify-center pb-4 flex-shrink-0 z-30">
-        <div className="flex items-center gap-3 px-4 py-1.5 rounded-full backdrop-blur-sm"
+      <div className="flex justify-center pb-4 flex-shrink-0 z-30 pointer-events-none">
+        <div className="flex items-center gap-3 px-4 py-1.5 rounded-full backdrop-blur-sm pointer-events-auto"
           style={{ background: 'rgba(0,0,0,0.4)' }}>
           <button onClick={() => goToPage(Math.max(0, currentPageIdx - 1))} disabled={currentPageIdx === 0}
             className="w-7 h-7 rounded-full flex items-center justify-center text-sm"

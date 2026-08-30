@@ -22,9 +22,6 @@ export interface PlacedItem {
 export interface NowPlayingInfo {
   ytId: string;
   title: string;
-  isPlaying: boolean;
-  progress: number;
-  volume: number;
 }
 
 export type PageStyle = 'lined' | 'dotted' | 'grid' | 'blank' | 'kraft' | 'watercolor';

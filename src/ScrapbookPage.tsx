@@ -18,10 +18,9 @@ interface ScrapbookPageProps {
   canGoPrev: boolean;
   canGoNext: boolean;
   nowPlaying: NowPlayingInfo | null;
-  onPlayingChange: (info: NowPlayingInfo | null) => void;
   drawMode: boolean;
   onDrawModeChange: (v: boolean) => void;
-  onSaveDrawing: (dataUrl: string) => void;
+  onSaveDrawing: (pageId: string, dataUrl: string) => void;
   initialDrawing?: string;
 }
 
@@ -134,7 +133,7 @@ const EDGE_ZONE_WIDTH = 56; // px from the page edge that counts as a "move to a
 export default function ScrapbookPage({
   pageId, pageColor, pageStyle, pageNumber, items, selectedId, onSelect, onUpdate, onDelete,
   onMoveToAdjacentPage, canGoPrev, canGoNext,
-  nowPlaying, onPlayingChange, drawMode, onDrawModeChange,
+  nowPlaying, drawMode, onDrawModeChange,
   onSaveDrawing, initialDrawing,
 }: ScrapbookPageProps) {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -161,17 +160,16 @@ export default function ScrapbookPage({
 
   const textColor = contrastColor(pageColor);
 
-  // Restore canvas data whenever the visible page changes — this is the only
-  // place drawing state moves between pages, so switching pages never loses
-  // or bleeds strokes from another page.
+  // Load this page's drawing whenever the visible page changes. Saving happens
+  // immediately after each stroke (see handleDrawEnd) rather than here — trying
+  // to "save the outgoing page's canvas" at this point is a race: by the time
+  // this effect sees the new pageId, the parent has already moved on to
+  // treating that same new page as current, so a save callback fired from here
+  // would silently overwrite the wrong page's drawing.
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
-    if (prevPageId.current !== pageId) {
-      const outgoing = c.toDataURL();
-      onSaveDrawing(outgoing);
-      prevPageId.current = pageId;
-    }
+    prevPageId.current = pageId;
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, c.width, c.height);
     if (initialDrawing) {
@@ -316,17 +314,29 @@ export default function ScrapbookPage({
     }
   };
 
-  const handleDrawEnd = () => { isDrawingRef.current = false; ptBuf.current = []; };
+  const handleDrawEnd = () => {
+    if (isDrawingRef.current && canvasRef.current) {
+      onSaveDrawing(pageId, canvasRef.current.toDataURL());
+    }
+    isDrawingRef.current = false;
+    ptBuf.current = [];
+  };
 
   const handleUndo = () => {
     const ctx = canvasRef.current?.getContext('2d');
-    if (history.current.length > 0 && ctx && canvasRef.current) ctx.putImageData(history.current.pop()!, 0, 0);
+    if (history.current.length > 0 && ctx && canvasRef.current) {
+      ctx.putImageData(history.current.pop()!, 0, 0);
+      onSaveDrawing(pageId, canvasRef.current.toDataURL());
+    }
   };
 
   const handleClear = () => {
     const ctx = canvasRef.current?.getContext('2d');
-    if (ctx && canvasRef.current) ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-    history.current = [];
+    if (ctx && canvasRef.current) {
+      ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+      history.current = [];
+      onSaveDrawing(pageId, canvasRef.current.toDataURL());
+    }
   };
 
   const renderItem = (el: PlacedItem) => {
@@ -398,8 +408,7 @@ export default function ScrapbookPage({
         )}
 
         {el.type === 'nowplaying' && nowPlaying && (
-          <NowPlayingCard info={nowPlaying} pageColor={pageColor}
-            onUpdate={u => onPlayingChange({ ...nowPlaying, ...u })} />
+          <NowPlayingCard info={nowPlaying} pageColor={pageColor} />
         )}
 
         {isSelected && !isEditing && (
