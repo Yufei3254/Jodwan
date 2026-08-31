@@ -1,0 +1,337 @@
+.jw-root {
+  --ink: #4a3a28;
+  --desk-1: #7c8a63;
+  --desk-2: #66714f;
+  --paper-edge: #e8dcc0;
+  --cover: #8b5e3c;
+  --cover-dark: #6e4a2e;
+  --tin-metal: #b7bcaf;
+  --tin-metal-dark: #90968a;
+
+  width: 100%;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 28px 20px 22px;
+  position: relative;
+  overflow: hidden;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.1), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.02) 0px, rgba(0, 0, 0, 0.02) 2px, transparent 2px, transparent 4px),
+    linear-gradient(180deg, var(--desk-1), var(--desk-2));
+  user-select: none;
+  touch-action: none;
+}
+.jw-root * {
+  box-sizing: border-box;
+}
+
+.jw-scene {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  flex-wrap: wrap;
+  padding: 10px 0 18px;
+  position: relative;
+}
+
+/* ---------------- Book ---------------- */
+.jw-book {
+  position: relative;
+  width: min(72vw, 360px);
+  max-width: 360px;
+}
+.jw-book-stack {
+  position: absolute;
+  inset: 6px -6px -10px 10px;
+  background: var(--paper-edge);
+  border-radius: 10px;
+  box-shadow: 0 10px 18px rgba(30, 22, 10, 0.35);
+  transform: rotate(1.2deg);
+}
+.jw-book-stack.two {
+  inset: 3px -3px -6px 6px;
+  transform: rotate(-0.8deg);
+  background: #f1e6c9;
+}
+.jw-book-cover {
+  position: relative;
+  background: linear-gradient(155deg, var(--cover), var(--cover-dark));
+  border-radius: 12px;
+  padding: 16px 16px 16px 22px;
+  box-shadow: 0 16px 30px rgba(25, 18, 8, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.jw-book-cover::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.jw-page {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(70, 50, 25, 0.08), 0 2px 6px rgba(40, 28, 12, 0.25);
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(120, 95, 55, 0.05) 0px,
+    transparent 1px,
+    transparent 27px,
+    rgba(120, 95, 55, 0.05) 28px
+  );
+  overflow: hidden;
+}
+.jw-edge-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.jw-edge-zone.left {
+  left: 0;
+  background: linear-gradient(90deg, rgba(217, 138, 147, 0.35), transparent);
+}
+.jw-edge-zone.right {
+  right: 0;
+  background: linear-gradient(270deg, rgba(217, 138, 147, 0.35), transparent);
+}
+.jw-edge-zone.active {
+  opacity: 1;
+}
+
+/* ---------------- Stickers ---------------- */
+.jw-sticker {
+  position: absolute;
+  transform-origin: center;
+  cursor: grab;
+  touch-action: none;
+  filter: drop-shadow(0 3px 4px rgba(35, 25, 10, 0.28));
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.jw-sticker.entering {
+  transition: none;
+}
+.jw-sticker.dragging {
+  transition: none;
+  filter: drop-shadow(0 10px 12px rgba(35, 25, 10, 0.4));
+  cursor: grabbing;
+  z-index: 999 !important;
+}
+.jw-sticker.selected-outline {
+  outline: 1.5px dashed rgba(74, 58, 40, 0.55);
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+
+.jw-handle-del,
+.jw-handle-rotate,
+.jw-handle-resize {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fffaf0;
+  box-shadow: 0 1px 4px rgba(30, 20, 10, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  cursor: pointer;
+}
+.jw-handle-del {
+  top: -10px;
+  right: -10px;
+}
+.jw-handle-rotate {
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: grab;
+}
+.jw-handle-resize {
+  bottom: -10px;
+  right: -10px;
+  cursor: nwse-resize;
+}
+
+/* ---------------- Navigation ---------------- */
+.jw-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+.jw-nav button {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff8ec;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 150ms ease, transform 100ms ease;
+}
+.jw-nav button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.32);
+  transform: translateY(-1px);
+}
+.jw-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.jw-page-indicator {
+  font-family: 'Caveat', cursive;
+  font-size: 22px;
+  color: #fff8ec;
+  min-width: 60px;
+  text-align: center;
+}
+.jw-add-page {
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-left: 6px;
+}
+
+/* ---------------- Tin box ---------------- */
+.jw-tin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.jw-tin {
+  position: relative;
+  width: 196px;
+  perspective: 900px;
+}
+.jw-tin-shadow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -14px;
+  height: 18px;
+  background: radial-gradient(ellipse, rgba(20, 15, 5, 0.4), transparent 70%);
+  border-radius: 50%;
+}
+.jw-tin-tray {
+  position: relative;
+  background: linear-gradient(160deg, var(--tin-metal), var(--tin-metal-dark));
+  border-radius: 14px;
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.35), 0 8px 16px rgba(15, 12, 5, 0.4);
+  padding: 14px 10px 10px;
+  transform: rotate(-2deg);
+}
+.jw-tin-closed-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: linear-gradient(160deg, var(--tin-metal), var(--tin-metal-dark));
+  box-shadow: 0 8px 16px rgba(15, 12, 5, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 300ms cubic-bezier(0.3, 0.9, 0.3, 1), opacity 220ms ease;
+  transform-origin: bottom center;
+  backface-visibility: hidden;
+}
+.jw-tin-closed-face::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 50%;
+  height: 2px;
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 2px;
+}
+.jw-tin-closed-face.open {
+  transform: rotate(-2deg) rotateX(-118deg) translateY(-6px);
+  opacity: 0.97;
+}
+.jw-tin-label {
+  font-family: 'Caveat', cursive;
+  font-size: 20px;
+  color: #4a4535;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+  transform: rotate(-2deg);
+}
+.jw-tin-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  justify-items: center;
+  align-items: center;
+}
+.jw-tin-item {
+  width: 34px;
+  height: 34px;
+  cursor: grab;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms ease;
+  overflow: visible;
+}
+.jw-tin-item:hover {
+  transform: translateY(-3px) scale(1.08);
+}
+.jw-tin-tag {
+  font-family: 'Caveat', cursive;
+  font-size: 15px;
+  color: #fff8ec;
+  background: rgba(0, 0, 0, 0.18);
+  padding: 2px 10px;
+  border-radius: 10px;
+}
+
+.jw-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 1000;
+  transform: translate(-50%, -50%) scale(1.15);
+  filter: drop-shadow(0 8px 10px rgba(20, 15, 5, 0.4));
+}
+
+@media (max-width: 640px) {
+  .jw-scene {
+    flex-direction: column;
+    gap: 22px;
+  }
+  .jw-book {
+    width: min(84vw, 340px);
+  }
+  .jw-tin {
+    width: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jw-sticker,
+  .jw-tin-closed-face,
+  .jw-nav button {
+    transition: none !important;
+  }
+}

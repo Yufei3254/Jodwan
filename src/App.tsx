@@ -1,373 +1,313 @@
-import { useState, useCallback, useRef, useEffect, ComponentProps } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import ScrapbookPage from './ScrapbookPage';
 import TinBox from './TinBox';
-import CalendarWidget from './CalendarWidget';
-import PaywallModal from './PaywallModal';
-import ColorWheel from './ColorWheel';
-import { PlacedItem, NowPlayingInfo, Page, TinSticker, PageStyle, TinAsset } from './types';
+import StickerVisual from './StickerVisual';
+import { ASSET_MAP } from './assets';
+import type { Page, PlacedItem, TinAsset } from './types';
 
-const FREE_PAGES_PER_DAY = 1;
-const DEFAULT_ITEM_SIZE: Record<string, { w: number; h: number }> = {
-  sticker: { w: 56, h: 56 },
-  postit: { w: 140, h: 100 },
-  nowplaying: { w: 240, h: 160 },
-};
-
-function toISO(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-const makePage = (id: string, pageColor = '#FFFDF8', pageStyle: PageStyle = 'lined', dateKey?: string): Page => ({
-  id, pageColor, pageStyle, dateKey,
-});
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 const INITIAL_PAGES: Page[] = [
-  makePage('p1', '#FFFDF8', 'lined', '2026-08-27'),
-  makePage('p2', '#FFF4F8', 'dotted', '2026-08-22'),
-  makePage('p3', '#F4FFF8', 'grid', '2026-08-10'),
+  { id: 'page-1', tint: '#FBF3E3' },
+  { id: 'page-2', tint: '#F7ECDA' },
+  { id: 'page-3', tint: '#FBF0E0' },
 ];
 
 const INITIAL_ITEMS: PlacedItem[] = [
-  { id: 'd1', type: 'sticker', pageId: 'p1', x: 0.048, y: 0.055, width: 50, height: 50, rotation: -12, content: '🌸' },
-  { id: 'd2', type: 'sticker', pageId: 'p1', x: 0.351, y: 0.038, width: 40, height: 40, rotation: 8, content: '⭐' },
-  { id: 'd3', type: 'sticker', pageId: 'p1', x: 0.686, y: 0.085, width: 38, height: 38, rotation: -8, content: '🌙' },
-  { id: 'd4', type: 'postit', pageId: 'p1', x: 0.096, y: 0.213, width: 150, height: 100, rotation: -3,
-    content: 'วันนี้อากาศดีมาก\nไปกินข้าวกับเพื่อน\nแล้วก็ซื้อดอกไม้ด้วย 🌷', font: 'Mali', bgColor: '#FFEAA0' },
-  { id: 'd5', type: 'postit', pageId: 'p1', x: 0.526, y: 0.34, width: 140, height: 90, rotation: 5,
-    content: 'อย่าลืม!\n• ทำการบ้าน\n• โทรหาคุณแม่', font: 'Itim', bgColor: '#C0E8FF' },
+  { id: 'seed-1', assetId: 'washi-rose', pageId: 'page-1', x: 22, y: 14, rotation: -6, scale: 1, z: 2 },
+  { id: 'seed-2', assetId: 'flower', pageId: 'page-1', x: 78, y: 20, rotation: 10, scale: 1, z: 3 },
+  { id: 'seed-3', assetId: 'polaroid', pageId: 'page-1', x: 50, y: 55, rotation: -4, scale: 1, z: 4 },
 ];
 
-const INITIAL_TIN_STICKERS: TinSticker[] = [
-  { id: 't1', emoji: '🌸', x: 20, y: 25, rotation: -12, scale: 1 },
-  { id: 't2', emoji: '⭐', x: 65, y: 40, rotation: 8, scale: 0.85 },
-];
+const PAGE_TINTS = ['#FBF3E3', '#F7ECDA', '#FBF0E0', '#F4ECD8', '#F9F1DE'];
+
+type DragInfo =
+  | { kind: 'new'; assetId: string; startX: number; startY: number; moved: boolean }
+  | { kind: 'move'; itemId: string; startX: number; startY: number; origX: number; origY: number; moved: boolean }
+  | { kind: 'rotate'; itemId: string; cx: number; cy: number }
+  | { kind: 'resize'; itemId: string; cx: number; cy: number; startDist: number; startScale: number };
 
 export default function App() {
   const [pages, setPages] = useState<Page[]>(INITIAL_PAGES);
+  const [pageIndex, setPageIndex] = useState(0);
   const [placedItems, setPlacedItems] = useState<PlacedItem[]>(INITIAL_ITEMS);
-  const [currentPageIdx, setCurrentPageIdx] = useState(0);
+  const [tinOpen, setTinOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dragInfo, setDragInfo] = useState<DragInfo | null>(null);
+  const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null);
+  const [edgeHover, setEdgeHover] = useState<'left' | 'right' | null>(null);
+  const [enteringId, setEnteringId] = useState<string | null>(null);
 
-  const [postitColor, setPostitColor] = useState('#FFEAA0');
-  const [postitFont, setPostitFont] = useState('Mali');
-  const [nowPlaying, setNowPlaying] = useState<NowPlayingInfo | null>(null);
-  const [drawMode, setDrawMode] = useState(false);
+  const zCounter = useRef(10);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const bookRef = useRef<HTMLDivElement>(null);
 
-  const [tinColor, setTinColor] = useState('#6B9E8C');
-  const [tinStickers, setTinStickers] = useState<TinSticker[]>(INITIAL_TIN_STICKERS);
+  const currentPage = pages[pageIndex];
+  const itemsOnPage = placedItems.filter((it) => it.pageId === currentPage.id);
 
-  // Desk background — a global layer, deliberately separate from any page's own paper color/art.
-  const [deskColor, setDeskColor] = useState('#3D2E1F');
-  const [deskImage, setDeskImage] = useState<string | undefined>(undefined);
-  const [deskRecentColors, setDeskRecentColors] = useState<string[]>(['#3D2E1F', '#2A3B32', '#3A2F44', '#4A3324']);
-
-  const [selectedDate, setSelectedDate] = useState(new Date('2026-08-27'));
-  const [showPaywall, setShowPaywall] = useState(false);
-  const [showCalendar, setShowCalendar] = useState(false);
-  const [showDeskSettings, setShowDeskSettings] = useState(false);
-
-  const pageAreaRef = useRef<HTMLDivElement>(null);
-
-  const page = pages[currentPageIdx] ?? pages[0];
-  const pageItems = placedItems.filter(it => it.pageId === page.id);
-  const journalDates = pages.map(p => p.dateKey).filter((d): d is string => !!d);
-
-  const updatePage = useCallback(<K extends keyof Page>(key: K, value: Page[K]) => {
-    setPages(prev => prev.map(p => p.id === page.id ? { ...p, [key]: value } : p));
-  }, [page.id]);
-
-  const handleColorChange = useCallback((color: string) => updatePage('pageColor', color), [updatePage]);
-
-  const addItemToPage = useCallback((pageId: string, item: Omit<PlacedItem, 'id' | 'pageId'>) => {
-    const id = Math.random().toString(36).slice(2, 10);
-    setPlacedItems(prev => [...prev, { ...item, id, pageId }]);
-    setSelectedId(id);
-    return id;
-  }, []);
-
-  const updateItem = useCallback((id: string, updates: Partial<PlacedItem>) => {
-    setPlacedItems(prev => prev.map(it => it.id === id ? { ...it, ...updates } : it));
-  }, []);
-
-  const deleteItem = useCallback((id: string) => {
-    setPlacedItems(prev => prev.filter(it => it.id !== id));
-    setSelectedId(null);
-  }, []);
-
-  // Only one "now playing" card per page — adding a new link updates the
-  // existing card instead of stacking a duplicate that would mirror the same
-  // playback state.
-  const existingNowPlayingId = pageItems.find(it => it.type === 'nowplaying')?.id ?? null;
-
-  // Keep the visible now-playing card in sync when switching pages: pull in
-  // this page's card if it has one, or hide the card if it doesn't.
-  useEffect(() => {
-    const item = pageItems.find(it => it.type === 'nowplaying');
-    if (item) {
-      if (!nowPlaying || nowPlaying.ytId !== item.content) {
-        setNowPlaying({ ytId: item.content, title: nowPlaying?.ytId === item.content ? nowPlaying.title : '♪ เพลงที่บันทึกไว้' });
-      }
-    } else if (nowPlaying) {
-      setNowPlaying(null);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page.id]);
-
-  const handleAddMusic = useCallback((ytId: string, rawInput: string) => {
-    const title = '♪ กำลังโหลดชื่อเพลง...';
-    if (existingNowPlayingId) {
-      updateItem(existingNowPlayingId, { content: ytId });
-      setNowPlaying({ ytId, title });
-    } else {
-      addItemToPage(page.id, { type: 'nowplaying', x: 0.06, y: 0.06, width: 240, height: 160, rotation: 0, content: ytId });
-      setNowPlaying({ ytId, title });
-    }
-  }, [existingNowPlayingId, addItemToPage, updateItem, page.id]);
-
-  const handleRemoveMusic = useCallback(() => {
-    if (existingNowPlayingId) deleteItem(existingNowPlayingId);
-    setNowPlaying(null);
-  }, [existingNowPlayingId, deleteItem]);
-
-  // Calendar <-> page linking + quota. Tapping a day with a page already just
-  // navigates there for free. Tapping an empty day creates its first page
-  // (the 1 free page/day). An *extra* page for a day that already has one
-  // goes through the paywall.
-  const countPagesForDate = useCallback((key: string) => pages.filter(p => p.dateKey === key).length, [pages]);
-
-  const handleDateChange = useCallback((d: Date) => {
-    const key = toISO(d);
-    const existingIdx = pages.findIndex(p => p.dateKey === key);
-    if (existingIdx >= 0) {
-      setCurrentPageIdx(existingIdx);
-      setSelectedId(null);
-      setSelectedDate(d);
-      return;
-    }
-    const id = `p${Date.now()}`;
-    const newPage = makePage(id, '#FFFDF8', 'lined', key);
-    setPages(prev => {
-      const next = [...prev, newPage];
-      setCurrentPageIdx(next.length - 1);
-      return next;
-    });
-    setSelectedId(null);
-    setSelectedDate(d);
-  }, [pages]);
-
-  const handleAddPage = useCallback(() => {
-    const key = toISO(selectedDate);
-    if (countPagesForDate(key) >= FREE_PAGES_PER_DAY) { setShowPaywall(true); return; }
-    const id = `p${Date.now()}`;
-    setPages(prev => [...prev, makePage(id, '#FFFDF8', 'lined', key)]);
-    setCurrentPageIdx(prev => prev + 1);
-    setSelectedId(null);
-  }, [selectedDate, countPagesForDate]);
-
-  const goToPage = useCallback((idx: number) => { setCurrentPageIdx(idx); setSelectedId(null); }, []);
-
-  // Item dragged to the page edge -> moves to the previous/next page (created
-  // on demand if it doesn't exist yet), landing near the opposite edge.
-  const handleMoveToAdjacentPage = useCallback((id: string, direction: 'prev' | 'next', dropYFrac: number) => {
-    if (direction === 'prev' && currentPageIdx === 0) return;
-    setPages(prevPages => {
-      let targetIdx = currentPageIdx + (direction === 'next' ? 1 : -1);
-      let nextPages = prevPages;
-      if (direction === 'next' && targetIdx >= prevPages.length) {
-        nextPages = [...prevPages, makePage(`p${Date.now()}`, '#FFFDF8', 'lined')];
-        targetIdx = nextPages.length - 1;
-      }
-      const targetId = nextPages[targetIdx].id;
-      setPlacedItems(prevItems => prevItems.map(it =>
-        it.id === id ? { ...it, pageId: targetId, x: direction === 'next' ? 0.04 : 0.86, y: dropYFrac } : it
-      ));
-      setCurrentPageIdx(targetIdx);
-      return nextPages;
-    });
-  }, [currentPageIdx]);
-
-  const handleSaveDrawing = useCallback((pid: string, dataUrl: string) => {
-    setPages(prev => prev.map(p => p.id === pid ? { ...p, drawing: dataUrl } : p));
-  }, []);
-
-  // Place a Tin Box asset onto the current page — either dead center (click)
-  // or at a specific dropped screen point (drag out), hit-tested against the
-  // visible page area so a drop that misses the paper is simply ignored.
-  const placeAssetAtCenter = useCallback((asset: TinAsset, extra?: { bgColor?: string; font?: string }) => {
-    const size = DEFAULT_ITEM_SIZE[asset.type] ?? { w: 56, h: 56 };
-    const rect = pageAreaRef.current?.getBoundingClientRect();
-    const xFrac = rect ? 0.5 - (size.w / 2) / rect.width : 0.4;
-    const yFrac = rect ? 0.5 - (size.h / 2) / rect.height : 0.4;
-    addItemToPage(page.id, {
-      type: asset.type, x: xFrac, y: yFrac, width: size.w, height: size.h,
-      rotation: (Math.random() - 0.5) * 10,
-      content: asset.emoji || '', imageSrc: asset.imageSrc,
-      bgColor: extra?.bgColor, font: extra?.font,
-    });
-  }, [addItemToPage, page.id]);
-
-  const dropAssetAtPoint = useCallback((asset: TinAsset, clientX: number, clientY: number, extra?: { bgColor?: string; font?: string }) => {
-    const rect = pageAreaRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const inside = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
-    if (!inside) return; // dropped off the page — do nothing, item stays in the tin
-    const size = DEFAULT_ITEM_SIZE[asset.type] ?? { w: 56, h: 56 };
-    addItemToPage(page.id, {
-      type: asset.type,
-      x: (clientX - rect.left - size.w / 2) / rect.width,
-      y: (clientY - rect.top - size.h / 2) / rect.height,
-      width: size.w, height: size.h, rotation: (Math.random() - 0.5) * 10,
-      content: asset.emoji || '', imageSrc: asset.imageSrc,
-      bgColor: extra?.bgColor, font: extra?.font,
-    });
-  }, [addItemToPage, page.id]);
-
-  const handleDeskBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => { if (typeof ev.target?.result === 'string') setDeskImage(ev.target.result); };
-    reader.readAsDataURL(file);
+  const bringToFront = (id: string) => {
+    zCounter.current += 1;
+    const z = zCounter.current;
+    setPlacedItems((items) => items.map((it) => (it.id === id ? { ...it, z } : it)));
   };
 
-  const desk_bgStyle = deskImage
-    ? { backgroundImage: `url(${deskImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-    : { background: `radial-gradient(ellipse at 50% 0%, ${deskColor}, #14100A 85%)` };
+  const deselectAll = () => setSelectedId(null);
+
+  /* ---------------- start a drag ---------------- */
+
+  const handleTinAssetPointerDown = (asset: TinAsset, e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setDragInfo({ kind: 'new', assetId: asset.id, startX: e.clientX, startY: e.clientY, moved: false });
+    setGhostPos({ x: e.clientX, y: e.clientY });
+  };
+
+  const handlePlacedPointerDown = (item: PlacedItem, e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    bringToFront(item.id);
+    setSelectedId(item.id);
+    setDragInfo({
+      kind: 'move',
+      itemId: item.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: item.x,
+      origY: item.y,
+      moved: false,
+    });
+  };
+
+  const handleRotatePointerDown = (item: PlacedItem, e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const rect = pageRef.current!.getBoundingClientRect();
+    const cx = rect.left + (item.x / 100) * rect.width;
+    const cy = rect.top + (item.y / 100) * rect.height;
+    setDragInfo({ kind: 'rotate', itemId: item.id, cx, cy });
+  };
+
+  const handleResizePointerDown = (item: PlacedItem, e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const rect = pageRef.current!.getBoundingClientRect();
+    const cx = rect.left + (item.x / 100) * rect.width;
+    const cy = rect.top + (item.y / 100) * rect.height;
+    const dist = Math.hypot(e.clientX - cx, e.clientY - cy) || 1;
+    setDragInfo({ kind: 'resize', itemId: item.id, cx, cy, startDist: dist, startScale: item.scale });
+  };
+
+  const addItem = (assetId: string, xPct: number, yPct: number) => {
+    zCounter.current += 1;
+    const id = `${assetId}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const rotation = Math.round(Math.random() * 16 - 8);
+    setPlacedItems((items) => [
+      ...items,
+      { id, assetId, pageId: currentPage.id, x: xPct, y: yPct, rotation, scale: 1, z: zCounter.current },
+    ]);
+    setEnteringId(id);
+    window.setTimeout(() => setEnteringId(null), 20);
+    setSelectedId(id);
+  };
+
+  const removeItem = (id: string) => {
+    setPlacedItems((items) => items.filter((it) => it.id !== id));
+    setSelectedId((sel) => (sel === id ? null : sel));
+  };
+
+  /* ---------------- global pointer move/up while dragging ---------------- */
+
+  useEffect(() => {
+    if (!dragInfo) return;
+
+    const onMove = (e: PointerEvent) => {
+      if (dragInfo.kind === 'new') {
+        setGhostPos({ x: e.clientX, y: e.clientY });
+        const dx = e.clientX - dragInfo.startX;
+        const dy = e.clientY - dragInfo.startY;
+        if (!dragInfo.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+          setDragInfo({ ...dragInfo, moved: true });
+        }
+        return;
+      }
+
+      if (dragInfo.kind === 'move') {
+        const dx = e.clientX - dragInfo.startX;
+        const dy = e.clientY - dragInfo.startY;
+        const moved = Math.abs(dx) > 4 || Math.abs(dy) > 4;
+        if (moved && !dragInfo.moved) setDragInfo({ ...dragInfo, moved: true });
+
+        const rect = pageRef.current!.getBoundingClientRect();
+        const newX = clamp(dragInfo.origX + (dx / rect.width) * 100, 4, 96);
+        const newY = clamp(dragInfo.origY + (dy / rect.height) * 100, 4, 94);
+        setPlacedItems((items) => items.map((it) => (it.id === dragInfo.itemId ? { ...it, x: newX, y: newY } : it)));
+
+        if (bookRef.current) {
+          const bRect = bookRef.current.getBoundingClientRect();
+          const EDGE = 34;
+          if (e.clientX < bRect.left + EDGE) setEdgeHover('left');
+          else if (e.clientX > bRect.right - EDGE) setEdgeHover('right');
+          else setEdgeHover(null);
+        }
+        return;
+      }
+
+      if (dragInfo.kind === 'rotate') {
+        const angle = (Math.atan2(e.clientX - dragInfo.cx, -(e.clientY - dragInfo.cy)) * 180) / Math.PI;
+        setPlacedItems((items) =>
+          items.map((it) => (it.id === dragInfo.itemId ? { ...it, rotation: Math.round(angle) } : it)),
+        );
+        return;
+      }
+
+      if (dragInfo.kind === 'resize') {
+        const dist = Math.hypot(e.clientX - dragInfo.cx, e.clientY - dragInfo.cy) || 1;
+        const newScale = clamp((dist / dragInfo.startDist) * dragInfo.startScale, 0.5, 2.2);
+        setPlacedItems((items) =>
+          items.map((it) => (it.id === dragInfo.itemId ? { ...it, scale: newScale } : it)),
+        );
+      }
+    };
+
+    const onUp = (e: PointerEvent) => {
+      if (dragInfo.kind === 'new') {
+        const asset = ASSET_MAP[dragInfo.assetId];
+        const rect = pageRef.current?.getBoundingClientRect();
+        const overPage =
+          !!rect &&
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom;
+
+        if (dragInfo.moved && overPage && rect) {
+          const xPct = clamp(((e.clientX - rect.left) / rect.width) * 100, 4, 96);
+          const yPct = clamp(((e.clientY - rect.top) / rect.height) * 100, 4, 94);
+          addItem(asset.id, xPct, yPct);
+        } else if (!dragInfo.moved) {
+          // A click without a drag places the item on the current page
+          // right away, cascaded a little so repeated clicks don't stack
+          // exactly on top of each other.
+          const count = itemsOnPage.length;
+          const jitterX = (count % 4) * 6;
+          const jitterY = Math.floor(count / 4) * 6;
+          addItem(asset.id, clamp(38 + jitterX, 8, 88), clamp(38 + jitterY, 8, 88));
+        }
+      } else if (dragInfo.kind === 'move' && dragInfo.moved) {
+        if (edgeHover === 'left' && pageIndex > 0) {
+          const targetPage = pages[pageIndex - 1];
+          setPlacedItems((items) =>
+            items.map((it) => (it.id === dragInfo.itemId ? { ...it, pageId: targetPage.id, x: 90 } : it)),
+          );
+          setSelectedId(null);
+        } else if (edgeHover === 'right' && pageIndex < pages.length - 1) {
+          const targetPage = pages[pageIndex + 1];
+          setPlacedItems((items) =>
+            items.map((it) => (it.id === dragInfo.itemId ? { ...it, pageId: targetPage.id, x: 10 } : it)),
+          );
+          setSelectedId(null);
+        }
+      }
+
+      setDragInfo(null);
+      setGhostPos(null);
+      setEdgeHover(null);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragInfo, edgeHover, pageIndex, pages, itemsOnPage.length]);
+
+  /* ---------------- delete via keyboard ---------------- */
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        const tag = (e.target as HTMLElement | null)?.tagName ?? '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        e.preventDefault();
+        removeItem(selectedId);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
+  /* ---------------- page navigation ---------------- */
+
+  const goPrev = () => {
+    setPageIndex((i) => Math.max(0, i - 1));
+    deselectAll();
+  };
+  const goNext = () => {
+    setPageIndex((i) => Math.min(pages.length - 1, i + 1));
+    deselectAll();
+  };
+  const addPage = () => {
+    const n = pages.length + 1;
+    setPages((p) => [...p, { id: `page-${n}`, tint: PAGE_TINTS[n % PAGE_TINTS.length] }]);
+  };
+
+  const toggleTin = () => {
+    if (dragInfo) return;
+    setTinOpen((o) => !o);
+  };
 
   return (
-    <div className="flex flex-col h-full relative" style={desk_bgStyle}>
-      {/* Ambient desk texture, subtle — never fights readability or dragging */}
-      <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 30%, transparent 40%, rgba(0,0,0,0.35) 100%)' }} />
-
-      {/* Minimal top-corner controls — calendar + desk settings, not a dashboard */}
-      <div className="absolute top-3 right-3 flex gap-2 z-40">
-        <button onClick={() => { setShowDeskSettings(v => !v); setShowCalendar(false); }}
-          className="w-9 h-9 rounded-full flex items-center justify-center text-base backdrop-blur-sm"
-          style={{ background: 'rgba(0,0,0,0.35)', color: '#F0E4D4' }} title="โต๊ะ/พื้นหลัง">🖼</button>
-        <button onClick={() => { setShowCalendar(v => !v); setShowDeskSettings(false); }}
-          className="w-9 h-9 rounded-full flex items-center justify-center text-base backdrop-blur-sm"
-          style={{ background: 'rgba(0,0,0,0.35)', color: '#F0E4D4' }} title="ปฏิทิน">📅</button>
-      </div>
-
-      {showDeskSettings && (
-        <div className="absolute top-14 right-3 z-40 rounded-xl p-3 w-64" style={{ background: '#241A10', boxShadow: '0 12px 30px rgba(0,0,0,0.5)' }}>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>พื้นหลังโต๊ะ</div>
-          {deskImage ? (
-            <div className="relative rounded-lg overflow-hidden mb-2" style={{ height: 60 }}>
-              <img src={deskImage} alt="" className="w-full h-full object-cover" />
-              <button onClick={() => setDeskImage(undefined)} className="absolute inset-0 flex items-center justify-center text-xs text-white" style={{ background: 'rgba(0,0,0,0.4)' }}>✕ ลบรูป</button>
-            </div>
-          ) : (
-            <label className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs mb-2 cursor-pointer" style={{ border: '1.5px dashed rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.5)' }}>
-              <span>🖼 อัปโหลดรูปโต๊ะ</span>
-              <input type="file" accept="image/*" className="hidden" onChange={handleDeskBgUpload} />
-            </label>
-          )}
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', margin: '8px 0' }}>{deskImage ? 'สีทับพื้นหลัง' : 'สีโต๊ะ'}</div>
-          <ColorWheel value={deskColor} onChange={c => { setDeskColor(c); setDeskRecentColors(prev => [c, ...prev.filter(x => x !== c)].slice(0, 6)); }} recentColors={deskRecentColors} />
-        </div>
-      )}
-
-      {showCalendar && (
-        <div className="absolute top-14 right-3 z-40 rounded-xl p-3" style={{ background: '#F5EDE0', boxShadow: '0 12px 30px rgba(0,0,0,0.5)' }}>
-          <CalendarWidget selectedDate={selectedDate} onDateChange={d => { handleDateChange(d); setShowCalendar(false); }}
-            accentColor="#C9855A" journalDates={journalDates} />
-        </div>
-      )}
-
-      {/* The desk scene: scrapbook as the visual focus, Tin Box beside it as an object */}
-      <div className="flex-1 flex items-center justify-center gap-6 md:gap-10 px-4 md:px-10 py-8 min-h-0" onClick={() => setSelectedId(null)}>
-        <div ref={pageAreaRef} className="flex flex-col items-center justify-center min-h-0 w-[88vw] sm:w-[62vw]" style={{ maxWidth: 640 }} onClick={e => e.stopPropagation()}>
-          <ScrapbookPage
-            key={page.id}
-            pageId={page.id}
-            pageColor={page.pageColor}
-            pageStyle={page.pageStyle}
-            pageNumber={currentPageIdx + 1}
-            items={pageItems}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onUpdate={updateItem}
-            onDelete={deleteItem}
-            onMoveToAdjacentPage={handleMoveToAdjacentPage}
-            canGoPrev={currentPageIdx > 0}
-            canGoNext={true}
-            nowPlaying={nowPlaying}
-            drawMode={drawMode}
-            onDrawModeChange={setDrawMode}
-            onSaveDrawing={handleSaveDrawing}
-            initialDrawing={page.drawing}
-          />
-        </div>
-
-        <div className="hidden sm:flex flex-shrink-0" onClick={e => e.stopPropagation()}>
-          <TinBox
-            tinColor={tinColor} onTinColorChange={setTinColor}
-            tinStickers={tinStickers} onTinStickerUpdate={setTinStickers}
-            pageStyle={page.pageStyle} onPageStyleChange={s => updatePage('pageStyle', s as PageStyle)}
-            postitColor={postitColor} postitFont={postitFont}
-            onPostitColorChange={setPostitColor} onPostitFontChange={setPostitFont}
-            hasNowPlayingOnPage={!!existingNowPlayingId} nowPlayingTitle={nowPlaying?.title}
-            onAddMusic={handleAddMusic} onRemoveMusic={handleRemoveMusic}
-            onPlaceAsset={placeAssetAtCenter}
-            onDropAssetAt={dropAssetAtPoint}
-          />
-        </div>
-      </div>
-
-      {/* Draw toggle — small, out of the way, doesn't compete with the tin box */}
-      <button onClick={() => setDrawMode(v => !v)}
-        className="absolute bottom-3 right-3 z-30 w-11 h-11 rounded-full flex items-center justify-center text-lg"
-        style={{ background: drawMode ? '#7A4A28' : 'rgba(0,0,0,0.4)', color: '#F5E6C8' }} title="วาด">✏️</button>
-
-      {/* Page navigation — minimal floating pill, doesn't cover the page */}
-      <div className="flex justify-center pb-4 flex-shrink-0 z-30 pointer-events-none">
-        <div className="flex items-center gap-3 px-4 py-1.5 rounded-full backdrop-blur-sm pointer-events-auto"
-          style={{ background: 'rgba(0,0,0,0.4)' }}>
-          <button onClick={() => goToPage(Math.max(0, currentPageIdx - 1))} disabled={currentPageIdx === 0}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-sm"
-            style={{ color: currentPageIdx === 0 ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.85)' }}>‹</button>
-          <span style={{ fontFamily: "'Caveat', cursive", fontSize: 17, color: '#F5E6C8' }}>
-            {currentPageIdx + 1} / {pages.length}
-          </span>
-          <button onClick={() => currentPageIdx < pages.length - 1 ? goToPage(currentPageIdx + 1) : handleAddPage()}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-sm"
-            style={{ color: 'rgba(255,255,255,0.85)' }}>{currentPageIdx < pages.length - 1 ? '›' : '+'}</button>
-        </div>
-      </div>
-
-      {/* Mobile: Tin Box as a floating object, bottom sheet when opened */}
-      <TinBoxMobile
-        tinColor={tinColor} onTinColorChange={setTinColor}
-        tinStickers={tinStickers} onTinStickerUpdate={setTinStickers}
-        pageStyle={page.pageStyle} onPageStyleChange={s => updatePage('pageStyle', s as PageStyle)}
-        postitColor={postitColor} postitFont={postitFont}
-        onPostitColorChange={setPostitColor} onPostitFontChange={setPostitFont}
-        hasNowPlayingOnPage={!!existingNowPlayingId} nowPlayingTitle={nowPlaying?.title}
-        onAddMusic={handleAddMusic} onRemoveMusic={handleRemoveMusic}
-        onPlaceAsset={placeAssetAtCenter} onDropAssetAt={dropAssetAtPoint}
-      />
-
-      {showPaywall && <PaywallModal onClose={() => setShowPaywall(false)} onPurchase={() => setShowPaywall(false)} />}
-    </div>
-  );
-}
-
-// On narrow screens the Tin Box moves to a floating round object bottom-left
-// (still click-to-toggle, no separate buttons) so it never squeezes the page.
-function TinBoxMobile(props: ComponentProps<typeof TinBox>) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="sm:hidden">
-      <button onClick={() => setOpen(true)}
-        className="fixed bottom-3 left-3 z-30 w-12 h-12 rounded-full flex items-center justify-center text-xl shadow-lg"
-        style={{ background: props.tinColor }}>🥫</button>
-      {open && (
-        <div className="fixed inset-0 z-40" onClick={() => setOpen(false)}>
-          <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.45)' }} />
-          <div className="absolute bottom-0 left-0 right-0 flex justify-center pb-6" onClick={e => e.stopPropagation()}>
-            <TinBox {...props} />
+    <div className="jw-root">
+      <div className="jw-scene">
+        <div className="jw-book" ref={bookRef}>
+          <div className="jw-book-stack" />
+          <div className="jw-book-stack two" />
+          <div className="jw-book-cover">
+            <ScrapbookPage
+              ref={pageRef}
+              tint={currentPage.tint}
+              items={itemsOnPage}
+              selectedId={selectedId}
+              draggingId={dragInfo?.kind === 'move' ? dragInfo.itemId : null}
+              enteringId={enteringId}
+              edgeHover={edgeHover}
+              onBackgroundPointerDown={deselectAll}
+              onItemPointerDown={handlePlacedPointerDown}
+              onRotatePointerDown={handleRotatePointerDown}
+              onResizePointerDown={handleResizePointerDown}
+              onDeleteClick={(item, e) => {
+                e.stopPropagation();
+                removeItem(item.id);
+              }}
+            />
           </div>
+        </div>
+
+        <TinBox open={tinOpen} onToggle={toggleTin} onAssetPointerDown={handleTinAssetPointerDown} />
+      </div>
+
+      <div className="jw-nav">
+        <button onClick={goPrev} disabled={pageIndex === 0} aria-label="หน้าก่อนหน้า">
+          <ChevronLeft size={18} />
+        </button>
+        <span className="jw-page-indicator">
+          {pageIndex + 1} / {pages.length}
+        </span>
+        <button onClick={goNext} disabled={pageIndex === pages.length - 1} aria-label="หน้าถัดไป">
+          <ChevronRight size={18} />
+        </button>
+        <button className="jw-add-page" onClick={addPage} aria-label="เพิ่มหน้า">
+          <Plus size={13} />
+        </button>
+      </div>
+
+      {ghostPos && dragInfo?.kind === 'new' && (
+        <div className="jw-ghost" style={{ left: ghostPos.x, top: ghostPos.y }}>
+          <StickerVisual asset={ASSET_MAP[dragInfo.assetId]} />
         </div>
       )}
     </div>

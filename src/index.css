@@ -1,50 +1,14 @@
-@import url('https://fonts.googleapis.com/css2?family=Mitr:wght@300;400;500;600;700&family=Sriracha&family=Charmonman:wght@400;700&family=Charm:wght@400;700&family=Itim&family=Mali:wght@300;400;500;600&family=Caveat:wght@400;500;600;700&display=swap');
-@import 'tailwindcss';
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Quicksand:wght@500;600;700&display=swap');
+@import "tailwindcss";
 
-html, body, #root {
+html,
+body,
+#root {
   height: 100%;
-  overflow: hidden;
-  font-family: 'Mitr', sans-serif;
+  margin: 0;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-
-.paper-noise {
-  position: relative;
-  overflow: hidden;
+body {
+  font-family: 'Quicksand', system-ui, sans-serif;
+  background: #14100a;
 }
-.paper-noise::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  z-index: 100;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)' opacity='0.065'/%3E%3C/svg%3E");
-}
-
-.hide-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
-.hide-scrollbar::-webkit-scrollbar { display: none; }
-
-@keyframes slide-up {
-  from { transform: translateY(12px); opacity: 0; }
-  to   { transform: translateY(0);    opacity: 1; }
-}
-@keyframes spring-pop {
-  0%   { transform: scale(0.75); opacity: 0; }
-  65%  { transform: scale(1.06); opacity: 1; }
-  100% { transform: scale(1);    opacity: 1; }
-}
-@keyframes sheet-up {
-  from { transform: translateY(100%); }
-  to   { transform: translateY(0);    }
-}
-@keyframes page-enter {
-  from { opacity: 0; transform: translateY(5px) scale(0.995); }
-  to   { opacity: 1; transform: translateY(0)    scale(1);    }
-}
-
-.anim-slide-up  { animation: slide-up  0.3s cubic-bezier(0.34,1.56,0.64,1) both; }
-.anim-spring    { animation: spring-pop 0.35s cubic-bezier(0.34,1.56,0.64,1) both; }
-.anim-sheet-up  { animation: sheet-up  0.4s cubic-bezier(0.22,1,0.36,1) both; }
-.anim-page-enter { animation: page-enter 0.2s cubic-bezier(0.22,1,0.36,1) both; }
